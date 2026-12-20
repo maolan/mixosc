@@ -242,7 +242,7 @@ pub(crate) fn enum_selector(
         let value = names.iter().position(|name| name == &selected).unwrap_or(0) as i32;
         Message::ParameterChanged(path.clone(), OscValue::Int(value))
     })
-    .width(Length::Fill)
+    .width(Length::Shrink)
     .into()
 }
 

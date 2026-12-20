@@ -9,6 +9,8 @@ use crate::ui::panel_routing::{detail_panel, shrink_detail_panel, top_panel_shel
 use crate::ui::widgets::*;
 use maolan_widgets::iced::widget::{button, column, row, scrollable, text};
 use maolan_widgets::iced::{Background, Border, Color, Element, Length, Theme};
+use maolan_widgets::knob::{Knob, knob};
+use maolan_widgets::slider::slider as vertical_slider;
 
 pub(crate) fn dca_group_chips<'a>(app: &'a StatusApp, base: &str) -> Element<'a, Message> {
     let path = format!("{base}/grp/dca");
@@ -790,25 +792,68 @@ pub(crate) fn eq_detail_panel_for_base<'a>(
                 text(format!("Band {band}"))
                     .size(11)
                     .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
+                enum_selector(
+                    format!("{band_base}/type"),
+                    band_type,
+                    type_names.iter().map(|name| (*name).to_owned()).collect(),
+                ),
                 row![
-                    text("Type").size(11).width(Length::Fixed(40.0)),
-                    enum_selector(
-                        format!("{band_base}/type"),
-                        band_type,
-                        type_names.iter().map(|name| (*name).to_owned()).collect(),
+                    knob(
+                        Knob {
+                            label: "Freq".to_owned(),
+                            value: f,
+                            range: 0.0..=1.0,
+                            default: 0.5,
+                            step: 0.005,
+                            value_text: format_hz(logf_value(f, 20.0, 20000.0)),
+                            assigned: false,
+                        },
+                        {
+                            let path = format!("{band_base}/f");
+                            move |next| {
+                                Message::ParameterChanged(path.clone(), OscValue::Float(next))
+                            }
+                        },
+                        Message::ParameterSetFinished(Ok(())),
+                    ),
+                    knob(
+                        Knob {
+                            label: "Gain".to_owned(),
+                            value: g,
+                            range: 0.0..=1.0,
+                            default: 0.5,
+                            step: 0.01,
+                            value_text: format_db(linf_value(g, -15.0, 15.0)),
+                            assigned: false,
+                        },
+                        {
+                            let path = format!("{band_base}/g");
+                            move |next| {
+                                Message::ParameterChanged(path.clone(), OscValue::Float(next))
+                            }
+                        },
+                        Message::ParameterSetFinished(Ok(())),
+                    ),
+                    knob(
+                        Knob {
+                            label: "Q".to_owned(),
+                            value: q,
+                            range: 0.0..=1.0,
+                            default: 0.5,
+                            step: 1.0 / 71.0,
+                            value_text: format_q(logf_value(q, 10.0, 0.3)),
+                            assigned: false,
+                        },
+                        {
+                            let path = format!("{band_base}/q");
+                            move |next| {
+                                Message::ParameterChanged(path.clone(), OscValue::Float(next))
+                            }
+                        },
+                        Message::ParameterSetFinished(Ok(())),
                     ),
                 ]
-                .spacing(4)
-                .align_y(maolan_widgets::iced::Alignment::Center),
-                param_slider_labeled_step("Freq", format!("{band_base}/f"), f, 0.005, |v| {
-                    format_hz(logf_value(v, 20.0, 20000.0))
-                },),
-                param_slider_labeled("Gain", format!("{band_base}/g"), g, |v| format_db(
-                    linf_value(v, -15.0, 15.0)
-                )),
-                param_slider_labeled_step("Q", format!("{band_base}/q"), q, 1.0 / 71.0, |v| {
-                    format_q(logf_value(v, 10.0, 0.3))
-                }),
+                .spacing(3),
             ]
             .spacing(3)
             .width(Length::FillPortion(1));
@@ -873,79 +918,112 @@ pub(crate) fn sends_detail_panel(app: &StatusApp) -> Element<'_, Message> {
     let mut panels = row!().spacing(8);
 
     if !sends.is_empty() {
+        let send_columns = sends.len() as f32;
+        let sends_width = send_columns * 64.0 + (send_columns - 1.0) * 6.0;
         let send_rows: Element<'_, Message> = sends
-            .chunks(4)
-            .fold(column!().spacing(6), |col, chunk| {
-                let row = chunk.iter().fold(row!().spacing(6), |row, send| {
-                    let send_base = format!("{base}/mix/{send:02}");
-                    let level = param_float(app, &format!("{send_base}/level"));
-                    let on = param_bool(app, &format!("{send_base}/on"));
-                    let is_odd = send % 2 == 1;
-                    let pan = if is_odd {
-                        param_float(app, &format!("{send_base}/pan"))
-                    } else {
-                        0.5
-                    };
-                    let (label, stereo) = match target {
-                        FaderTarget::Bus(_) => {
-                            let st = if is_odd {
-                                param_bool(app, &format!("/mtx/{send:02}/mix/st"))
-                            } else {
-                                param_bool(app, &format!("/mtx/{:02}/mix/st", send - 1))
-                            };
-                            (format!("Mtx {send}"), st)
-                        }
-                        _ => {
-                            let st = if is_odd {
-                                let st_path = if app.mixer_model == MixerModel::X32 {
-                                    format!("/bus/{send:02}/mix/st")
+            .chunks(sends.len())
+            .fold(
+                column!()
+                    .spacing(6)
+                    .width(Length::Fixed(sends_width))
+                    .height(Length::Fixed(200.0)),
+                |col, chunk| {
+                    let row =
+                        chunk
+                            .iter()
+                            .fold(row!().spacing(6).height(Length::Fill), |row, send| {
+                                let send_base = format!("{base}/mix/{send:02}");
+                                let level = param_float(app, &format!("{send_base}/level"));
+                                let on = param_bool(app, &format!("{send_base}/on"));
+                                let is_odd = send % 2 == 1;
+                                let pan = if is_odd {
+                                    param_float(app, &format!("{send_base}/pan"))
                                 } else {
-                                    format!("/bus/{send}/mix/st")
+                                    0.5
                                 };
-                                param_bool(app, &st_path)
-                            } else {
-                                let st_path = if app.mixer_model == MixerModel::X32 {
-                                    format!("/bus/{:02}/mix/st", send - 1)
-                                } else {
-                                    format!("/bus/{}/mix/st", send - 1)
+                                let (label, stereo) = match target {
+                                    FaderTarget::Bus(_) => {
+                                        let st = if is_odd {
+                                            param_bool(app, &format!("/mtx/{send:02}/mix/st"))
+                                        } else {
+                                            param_bool(app, &format!("/mtx/{:02}/mix/st", send - 1))
+                                        };
+                                        (format!("Mtx {send}"), st)
+                                    }
+                                    _ => {
+                                        let st = if is_odd {
+                                            let st_path = if app.mixer_model == MixerModel::X32 {
+                                                format!("/bus/{send:02}/mix/st")
+                                            } else {
+                                                format!("/bus/{send}/mix/st")
+                                            };
+                                            param_bool(app, &st_path)
+                                        } else {
+                                            let st_path = if app.mixer_model == MixerModel::X32 {
+                                                format!("/bus/{:02}/mix/st", send - 1)
+                                            } else {
+                                                format!("/bus/{}/mix/st", send - 1)
+                                            };
+                                            param_bool(app, &st_path)
+                                        };
+                                        (format!("Bus {send}"), st)
+                                    }
                                 };
-                                param_bool(app, &st_path)
-                            };
-                            (format!("Bus {send}"), st)
-                        }
-                    };
-                    let mut send_col = column![
-                        text(label)
-                            .size(11)
-                            .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                        param_toggle("On", format!("{send_base}/on"), on),
-                        param_slider_labeled(
-                            "Level",
-                            format!("{send_base}/level"),
-                            level,
-                            format_fader_label
-                        ),
-                    ]
-                    .spacing(2)
-                    .width(Length::Fixed(90.0));
-                    if is_odd && stereo {
-                        send_col = send_col.push(param_slider_labeled(
-                            "Pan",
-                            format!("{send_base}/pan"),
-                            pan,
-                            format_pan_label,
-                        ));
-                    }
-                    row.push(send_col)
-                });
-                col.push(row)
-            })
+                                let mut send_col = column![
+                                    text(label)
+                                        .size(11)
+                                        .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
+                                    param_toggle("On", format!("{send_base}/on"), on),
+                                    vertical_slider(0.0..=1.0, level, {
+                                        let path = format!("{send_base}/level");
+                                        move |next| {
+                                            Message::ParameterChanged(
+                                                path.clone(),
+                                                OscValue::Float(next),
+                                            )
+                                        }
+                                    })
+                                    .height(Length::Fill)
+                                    .width(Length::Fixed(20.0))
+                                    .double_click_reset(0.0)
+                                    .step(0.01),
+                                    text(format_fader_label(level)).size(10),
+                                ]
+                                .spacing(2)
+                                .align_x(maolan_widgets::iced::Alignment::Center)
+                                .width(Length::Fixed(64.0))
+                                .height(Length::Fill);
+                                if is_odd && stereo {
+                                    send_col = send_col.push(knob(
+                                        Knob {
+                                            label: "Pan".to_owned(),
+                                            value: pan,
+                                            range: 0.0..=1.0,
+                                            default: 0.5,
+                                            step: 0.01,
+                                            value_text: format_pan_label(pan),
+                                            assigned: false,
+                                        },
+                                        {
+                                            let path = format!("{send_base}/pan");
+                                            move |next| {
+                                                Message::ParameterChanged(
+                                                    path.clone(),
+                                                    OscValue::Float(next),
+                                                )
+                                            }
+                                        },
+                                        Message::ParameterSetFinished(Ok(())),
+                                    ));
+                                }
+                                row.push(send_col)
+                            });
+                    col.push(row)
+                },
+            )
             .into();
 
-        panels = panels.push(detail_panel(
-            "Sends",
-            scrollable(send_rows).height(Length::Fixed(200.0)),
-        ));
+        panels = panels.push(shrink_detail_panel("Sends", send_rows));
     }
 
     if has_tap_types {
@@ -956,18 +1034,23 @@ pub(crate) fn sends_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         };
         let tap_rows: Element<'_, Message> = (1..=tap_count)
             .step_by(2)
-            .fold(column!().spacing(4), |col, bus| {
-                let type_path = format!("{base}/mix/{bus:02}/type");
-                let current_type = match app.parameter_values.get(&type_path) {
-                    Some(OscValue::Int(v)) => *v,
-                    _ => 4,
-                };
-                col.push(tap_type_selector(bus, type_path, current_type))
-            })
+            .fold(
+                column!().spacing(0).width(Length::Fixed(100.0)),
+                |col, bus| {
+                    let type_path = format!("{base}/mix/{bus:02}/type");
+                    let current_type = match app.parameter_values.get(&type_path) {
+                        Some(OscValue::Int(v)) => *v,
+                        _ => 4,
+                    };
+                    col.push(tap_type_selector(bus, type_path, current_type))
+                },
+            )
             .into();
-        panels = panels.push(detail_panel(
+        panels = panels.push(shrink_detail_panel(
             "Tap Points",
-            scrollable(tap_rows).height(Length::Fixed(200.0)),
+            scrollable(tap_rows)
+                .width(Length::Shrink)
+                .height(Length::Fixed(200.0)),
         ));
     }
 
@@ -977,7 +1060,14 @@ pub(crate) fn sends_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             let lr_on = param_bool(app, &format!("{base}/mix/st"));
             let lr_fader = param_float(app, &format!("{base}/mix/fader"));
             let lr_pan = param_float(app, &format!("{base}/mix/pan"));
-            main_col = main_col.push(param_toggle("LR On", format!("{base}/mix/st"), lr_on));
+            let mut output_toggles =
+                row![param_toggle("LR", format!("{base}/mix/st"), lr_on)].spacing(8);
+            if has_main_mono && !matches!(target, FaderTarget::Mtx(_) | FaderTarget::Dca(_)) {
+                let mono_on = param_bool(app, &format!("{base}/mix/mono"));
+                output_toggles =
+                    output_toggles.push(param_toggle("Mono", format!("{base}/mix/mono"), mono_on));
+            }
+            main_col = main_col.push(output_toggles);
             main_col = main_col.push(param_slider_labeled(
                 "LR Fader",
                 format!("{base}/mix/fader"),
@@ -997,9 +1087,7 @@ pub(crate) fn sends_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                 FaderTarget::Main | FaderTarget::Mtx(_) | FaderTarget::Dca(_)
             )
         {
-            let mono_on = param_bool(app, &format!("{base}/mix/mono"));
             let mono_level = param_float(app, &format!("{base}/mix/mlevel"));
-            main_col = main_col.push(param_toggle("Mono On", format!("{base}/mix/mono"), mono_on));
             main_col = main_col.push(param_slider_labeled(
                 "Mono Level",
                 format!("{base}/mix/mlevel"),
