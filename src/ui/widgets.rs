@@ -5,11 +5,12 @@ use maolan_widgets::horizontal_slider::horizontal_slider;
 use maolan_widgets::iced::widget::{
     Space, button, canvas,
     canvas::{Geometry, Path, Text},
-    column, pick_list, row, text,
+    column, container, image, pick_list, row, text,
 };
 use maolan_widgets::iced::{
     Background, Border, Color, Element, Length, Point, Rectangle, Renderer, Theme, mouse,
 };
+use maolan_widgets::iced_aw::{Menu, MenuBar, menu::Item};
 
 pub(crate) const STRIP_METER_HEIGHT: f32 = 260.0;
 pub(crate) const FADER_SCALE_WIDTH: f32 = 22.0;
@@ -93,19 +94,14 @@ pub(crate) const INSERT_NAMES: [&str; 23] = [
 
 pub(crate) fn insert_selector<'a>(path: String, current: i32) -> Element<'a, Message> {
     let name = INSERT_NAMES.get(current as usize).copied().unwrap_or("OFF");
-    let prev = (current - 1).max(0);
-    let next = (current + 1).min(22);
-    row![
-        button(text("-").size(12))
-            .on_press(Message::ParameterChanged(path.clone(), OscValue::Int(prev)))
-            .padding([2, 6]),
-        text(name).size(11).width(Length::Fixed(48.0)),
-        button(text("+").size(12))
-            .on_press(Message::ParameterChanged(path, OscValue::Int(next)))
-            .padding([2, 6]),
-    ]
-    .spacing(4)
-    .align_y(maolan_widgets::iced::Alignment::Center)
+    pick_list(INSERT_NAMES, Some(name), move |selected| {
+        let value = INSERT_NAMES
+            .iter()
+            .position(|name| *name == selected)
+            .unwrap_or_default() as i32;
+        Message::ParameterChanged(path.clone(), OscValue::Int(value))
+    })
+    .text_size(11)
     .into()
 }
 
@@ -228,7 +224,7 @@ pub(crate) fn param_slider_labeled_step<'a>(
         })
         .fill_from_start()
         .step(step)
-        .width(Length::Fill)
+        .width(Length::Fixed(140.0))
         .height(Length::Fixed(16.0)),
     ]
     .spacing(2)
@@ -291,74 +287,199 @@ pub(crate) fn toggle_button_style(active: bool, color: Color) -> button::Style {
     }
 }
 
-pub(crate) fn color_selector(path: String, current: u8) -> Element<'static, Message> {
-    const COLORS: [(u8, Color); 15] = [
-        (0, Color::from_rgb8(0x3B, 0x42, 0x52)),
-        (1, Color::from_rgb8(0xFF, 0x45, 0x45)),
-        (2, Color::from_rgb8(0x32, 0xCD, 0x32)),
-        (3, Color::from_rgb8(0xFF, 0xD7, 0x00)),
-        (4, Color::from_rgb8(0x41, 0x69, 0xE1)),
-        (5, Color::from_rgb8(0xFF, 0x00, 0xFF)),
-        (6, Color::from_rgb8(0x00, 0xFF, 0xFF)),
-        (7, Color::from_rgb8(0xFF, 0xFF, 0xFF)),
-        (9, Color::from_rgb8(0xCC, 0x33, 0x33)),
-        (10, Color::from_rgb8(0x28, 0xA4, 0x28)),
-        (11, Color::from_rgb8(0xCC, 0xAC, 0x00)),
-        (12, Color::from_rgb8(0x33, 0x55, 0xB4)),
-        (13, Color::from_rgb8(0xCC, 0x00, 0xCC)),
-        (14, Color::from_rgb8(0x00, 0xCC, 0xCC)),
-        (15, Color::from_rgb8(0xDD, 0xDD, 0xDD)),
-    ];
+fn color_swatch(color: Color) -> Element<'static, Message> {
+    container(
+        Space::new()
+            .width(Length::Fixed(28.0))
+            .height(Length::Fixed(16.0)),
+    )
+    .style(move |_theme: &Theme| container::Style {
+        background: Some(Background::Color(color)),
+        border: Border {
+            color: Color::from_rgb8(0x6A, 0x6A, 0x6C),
+            width: 1.0,
+            radius: 2.0.into(),
+        },
+        ..Default::default()
+    })
+    .into()
+}
 
-    COLORS
+pub(crate) fn color_selector(path: String, current: u8) -> Element<'static, Message> {
+    let colors = [
+        Color::from_rgb8(0x3B, 0x42, 0x52),
+        Color::from_rgb8(0xFF, 0x45, 0x45),
+        Color::from_rgb8(0x32, 0xCD, 0x32),
+        Color::from_rgb8(0xFF, 0xD7, 0x00),
+        Color::from_rgb8(0x41, 0x69, 0xE1),
+        Color::from_rgb8(0xFF, 0x00, 0xFF),
+        Color::from_rgb8(0x00, 0xFF, 0xFF),
+        Color::from_rgb8(0xFF, 0xFF, 0xFF),
+        Color::from_rgb8(0x3B, 0x42, 0x52),
+        Color::from_rgb8(0xCC, 0x33, 0x33),
+        Color::from_rgb8(0x28, 0xA4, 0x28),
+        Color::from_rgb8(0xCC, 0xAC, 0x00),
+        Color::from_rgb8(0x33, 0x55, 0xB4),
+        Color::from_rgb8(0xCC, 0x00, 0xCC),
+        Color::from_rgb8(0x00, 0xCC, 0xCC),
+        Color::from_rgb8(0xDD, 0xDD, 0xDD),
+    ];
+    let selected = colors.get(current as usize).copied().unwrap_or(colors[0]);
+    let items = colors
         .into_iter()
-        .fold(row!().spacing(2), |r, (val, color)| {
-            let selected = current == val;
-            r.push(
-                button(
-                    Space::new()
-                        .width(Length::Fixed(14.0))
-                        .height(Length::Fixed(14.0)),
-                )
-                .on_press(Message::ParameterChanged(
-                    path.clone(),
-                    OscValue::Int(val as i32),
-                ))
-                .style(
-                    move |_theme: &Theme, _status: button::Status| button::Style {
-                        background: Some(Background::Color(color)),
-                        border: Border {
-                            color: if selected {
-                                Color::WHITE
-                            } else {
-                                Color::TRANSPARENT
-                            },
-                            width: if selected { 2.0 } else { 0.0 },
-                            radius: 2.0.into(),
-                        },
-                        ..Default::default()
-                    },
-                ),
+        .enumerate()
+        .map(|(value, color)| {
+            Item::new(
+                button(color_swatch(color))
+                    .on_press(Message::ParameterChanged(
+                        path.clone(),
+                        OscValue::Int(value as i32),
+                    ))
+                    .padding(2),
             )
         })
-        .into()
+        .collect();
+
+    MenuBar::new(vec![Item::with_menu(
+        button(color_swatch(selected)).padding(2),
+        Menu::new(items).width(Length::Shrink),
+    )])
+    .into()
+}
+
+fn x32_icon(current: i32) -> image::Handle {
+    static ICONS: &[&[u8]] = &[
+        include_bytes!("../../assets/icons/01.png"),
+        include_bytes!("../../assets/icons/02.png"),
+        include_bytes!("../../assets/icons/03.png"),
+        include_bytes!("../../assets/icons/04.png"),
+        include_bytes!("../../assets/icons/05.png"),
+        include_bytes!("../../assets/icons/06.png"),
+        include_bytes!("../../assets/icons/07.png"),
+        include_bytes!("../../assets/icons/08.png"),
+        include_bytes!("../../assets/icons/09.png"),
+        include_bytes!("../../assets/icons/10.png"),
+        include_bytes!("../../assets/icons/11.png"),
+        include_bytes!("../../assets/icons/12.png"),
+        include_bytes!("../../assets/icons/13.png"),
+        include_bytes!("../../assets/icons/14.png"),
+        include_bytes!("../../assets/icons/15.png"),
+        include_bytes!("../../assets/icons/16.png"),
+        include_bytes!("../../assets/icons/17.png"),
+        include_bytes!("../../assets/icons/18.png"),
+        include_bytes!("../../assets/icons/19.png"),
+        include_bytes!("../../assets/icons/20.png"),
+        include_bytes!("../../assets/icons/21.png"),
+        include_bytes!("../../assets/icons/22.png"),
+        include_bytes!("../../assets/icons/23.png"),
+        include_bytes!("../../assets/icons/24.png"),
+        include_bytes!("../../assets/icons/25.png"),
+        include_bytes!("../../assets/icons/26.png"),
+        include_bytes!("../../assets/icons/27.png"),
+        include_bytes!("../../assets/icons/28.png"),
+        include_bytes!("../../assets/icons/29.png"),
+        include_bytes!("../../assets/icons/30.png"),
+        include_bytes!("../../assets/icons/31.png"),
+        include_bytes!("../../assets/icons/32.png"),
+        include_bytes!("../../assets/icons/33.png"),
+        include_bytes!("../../assets/icons/34.png"),
+        include_bytes!("../../assets/icons/35.png"),
+        include_bytes!("../../assets/icons/36.png"),
+        include_bytes!("../../assets/icons/37.png"),
+        include_bytes!("../../assets/icons/38.png"),
+        include_bytes!("../../assets/icons/39.png"),
+        include_bytes!("../../assets/icons/40.png"),
+        include_bytes!("../../assets/icons/41.png"),
+        include_bytes!("../../assets/icons/42.png"),
+        include_bytes!("../../assets/icons/43.png"),
+        include_bytes!("../../assets/icons/44.png"),
+        include_bytes!("../../assets/icons/45.png"),
+        include_bytes!("../../assets/icons/46.png"),
+        include_bytes!("../../assets/icons/47.png"),
+        include_bytes!("../../assets/icons/48.png"),
+        include_bytes!("../../assets/icons/49.png"),
+        include_bytes!("../../assets/icons/50.png"),
+        include_bytes!("../../assets/icons/51.png"),
+        include_bytes!("../../assets/icons/52.png"),
+        include_bytes!("../../assets/icons/53.png"),
+        include_bytes!("../../assets/icons/54.png"),
+        include_bytes!("../../assets/icons/55.png"),
+        include_bytes!("../../assets/icons/56.png"),
+        include_bytes!("../../assets/icons/57.png"),
+        include_bytes!("../../assets/icons/58.png"),
+        include_bytes!("../../assets/icons/59.png"),
+        include_bytes!("../../assets/icons/60.png"),
+        include_bytes!("../../assets/icons/61.png"),
+        include_bytes!("../../assets/icons/62.png"),
+        include_bytes!("../../assets/icons/63.png"),
+        include_bytes!("../../assets/icons/64.png"),
+        include_bytes!("../../assets/icons/65.png"),
+        include_bytes!("../../assets/icons/66.png"),
+        include_bytes!("../../assets/icons/67.png"),
+        include_bytes!("../../assets/icons/68.png"),
+        include_bytes!("../../assets/icons/69.png"),
+        include_bytes!("../../assets/icons/70.png"),
+        include_bytes!("../../assets/icons/71.png"),
+        include_bytes!("../../assets/icons/72.png"),
+        include_bytes!("../../assets/icons/73.png"),
+        include_bytes!("../../assets/icons/74.png"),
+    ];
+    static HANDLES: std::sync::OnceLock<Vec<image::Handle>> = std::sync::OnceLock::new();
+
+    let handles = HANDLES.get_or_init(|| {
+        ICONS
+            .iter()
+            .map(|bytes| image::Handle::from_bytes(*bytes))
+            .collect()
+    });
+    let index = usize::try_from(current.saturating_sub(1)).unwrap_or_default();
+    handles.get(index).unwrap_or(&handles[0]).clone()
+}
+
+pub(crate) fn icon_display(current: i32, size: f32) -> Element<'static, Message> {
+    if (1..=74).contains(&current) {
+        image(x32_icon(current)).width(size).height(size).into()
+    } else {
+        Space::new().width(size).height(size).into()
+    }
+}
+
+fn icon_button_style(theme: &Theme, status: button::Status) -> button::Style {
+    button::Style {
+        border: Border {
+            color: Color::from_rgb8(0x5A, 0x5A, 0x62),
+            width: 1.0,
+            radius: 2.0.into(),
+        },
+        ..button::text(theme, status)
+    }
 }
 
 pub(crate) fn icon_selector(path: String, current: i32) -> Element<'static, Message> {
-    let prev = (current - 1).max(0);
-    let next = (current + 1).min(74);
-    row![
-        button(text("-").size(12))
-            .on_press(Message::ParameterChanged(path.clone(), OscValue::Int(prev)))
-            .padding([2, 6]),
-        text(format!("Icon {current}"))
-            .size(11)
-            .width(Length::Fixed(48.0)),
-        button(text("+").size(12))
-            .on_press(Message::ParameterChanged(path, OscValue::Int(next)))
-            .padding([2, 6]),
-    ]
-    .spacing(4)
-    .align_y(maolan_widgets::iced::Alignment::Center)
+    let values: Vec<i32> = (1..=74).collect();
+    let items = values
+        .chunks(6)
+        .map(|chunk| {
+            let buttons = chunk.iter().fold(row!().spacing(2), |row, value| {
+                row.push(
+                    button(image(x32_icon(*value)).width(28).height(28))
+                        .style(icon_button_style)
+                        .on_press(Message::ParameterChanged(
+                            path.clone(),
+                            OscValue::Int(*value),
+                        ))
+                        .padding(1),
+                )
+            });
+            Item::new(buttons)
+        })
+        .collect();
+
+    MenuBar::new(vec![Item::with_menu(
+        button(icon_display(current, 32.0))
+            .style(icon_button_style)
+            .padding(2),
+        Menu::new(items).width(Length::Shrink),
+    )])
     .into()
 }

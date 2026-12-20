@@ -456,6 +456,105 @@ pub(crate) fn spawn_load_mute_groups(mixer_addr: SocketAddr, model: MixerModel) 
     )
 }
 
+fn routing_parameter_paths(model: MixerModel) -> Vec<String> {
+    match model {
+        MixerModel::X32 => {
+            let mut paths = vec![
+                "/config/linkcfg/hadly".to_owned(),
+                "/config/linkcfg/eq".to_owned(),
+                "/config/linkcfg/dyn".to_owned(),
+                "/config/linkcfg/fdrmute".to_owned(),
+            ];
+            paths.extend((1..=32).map(|n| format!("/ch/{n:02}/config/source")));
+            paths.extend((1..=8).map(|n| format!("/auxin/{n:02}/config/source")));
+            paths.push("/config/routing/OUT/1-4".to_owned());
+            paths.push("/config/routing/OUT/5-8".to_owned());
+            paths.push("/config/routing/OUT/9-12".to_owned());
+            paths.push("/config/routing/OUT/13-16".to_owned());
+            for out in 1..=16 {
+                paths.push(format!("/outputs/main/{out:02}/delay/on"));
+                paths.push(format!("/outputs/main/{out:02}/delay/time"));
+                paths.push(format!("/outputs/main/{out:02}/src"));
+            }
+            for out in 1..=6 {
+                paths.push(format!("/outputs/aux/{out:02}/src"));
+            }
+            paths
+        }
+        MixerModel::XR18 => {
+            let mut paths = vec![
+                "/config/linkcfg/hadly".to_owned(),
+                "/config/linkcfg/eq".to_owned(),
+                "/config/linkcfg/dyn".to_owned(),
+                "/config/linkcfg/fdrmute".to_owned(),
+            ];
+            paths.extend((1..=16).map(|n| format!("/ch/{n:02}/config/source")));
+            paths.push("/config/routing/OUT/1-4".to_owned());
+            paths.push("/config/routing/OUT/5-8".to_owned());
+            paths.push("/config/routing/OUT/9-12".to_owned());
+            paths.push("/config/routing/OUT/13-16".to_owned());
+            for out in 1..=6 {
+                paths.push(format!("/outputs/main/{out:02}/delay/on"));
+                paths.push(format!("/outputs/main/{out:02}/delay/time"));
+                paths.push(format!("/outputs/main/{out:02}/src"));
+            }
+            for out in 1..=2 {
+                paths.push(format!("/outputs/aux/{out:02}/src"));
+            }
+            paths
+        }
+    }
+}
+
+async fn load_routing_parameters(
+    mixer_addr: SocketAddr,
+    model: MixerModel,
+) -> Result<Vec<(String, OscValue)>, String> {
+    let socket = UdpSocket::bind("0.0.0.0:0")
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut results = Vec::new();
+    let mut buffer = [0_u8; 2048];
+
+    for path in routing_parameter_paths(model) {
+        let request = crate::parameters::build_get(&crate::codec::x32::fx_query_path(&path));
+        for _ in 1..=3 {
+            socket
+                .send_to(&request, mixer_addr)
+                .await
+                .map_err(|error| error.to_string())?;
+            if let Ok(Ok((received, _))) =
+                tokio::time::timeout(Duration::from_millis(150), socket.recv_from(&mut buffer))
+                    .await
+            {
+                let Some((reply_path, value)) =
+                    crate::parameters::parse_osc_value(&buffer[..received])
+                else {
+                    break;
+                };
+                if crate::codec::x32::normalize_fx_path(reply_path)
+                    == crate::codec::x32::normalize_fx_path(path.clone())
+                {
+                    results.push((path.clone(), value));
+                }
+                break;
+            }
+        }
+    }
+
+    Ok(results)
+}
+
+pub(crate) fn spawn_load_routing_parameters(
+    mixer_addr: SocketAddr,
+    model: MixerModel,
+) -> Task<Message> {
+    Task::perform(
+        async move { load_routing_parameters(mixer_addr, model).await },
+        Message::ParametersLoaded,
+    )
+}
+
 pub(crate) fn spawn_load_panel_parameters(
     app: &StatusApp,
     mixer_addr: SocketAddr,
@@ -609,70 +708,7 @@ pub(crate) fn spawn_load_panel_parameters(
             ));
         }
         AppView::Routing => {
-            let paths: Vec<String> = match app.mixer_model {
-                MixerModel::X32 => {
-                    let mut p: Vec<String> = (1..=16)
-                        .map(|n| format!("/config/chlink/{n:02}"))
-                        .chain((1..=4).map(|n| format!("/config/auxlink/{n:02}")))
-                        .chain((1..=8).map(|n| format!("/config/buslink/{n:02}")))
-                        .chain((1..=4).map(|n| format!("/config/fxlink/{n:02}")))
-                        .chain((1..=3).map(|n| format!("/config/mtxlink/{n:02}")))
-                        .collect();
-                    p.push("/config/linkcfg/hadly".to_owned());
-                    p.push("/config/linkcfg/eq".to_owned());
-                    p.push("/config/linkcfg/dyn".to_owned());
-                    p.push("/config/linkcfg/fdrmute".to_owned());
-                    p.extend((1..=32).map(|n| format!("/ch/{n:02}/config/source")));
-                    p.extend((1..=8).map(|n| format!("/auxin/{n:02}/config/source")));
-                    p.push("/config/routing/OUT/1-4".to_owned());
-                    p.push("/config/routing/OUT/5-8".to_owned());
-                    p.push("/config/routing/OUT/9-12".to_owned());
-                    p.push("/config/routing/OUT/13-16".to_owned());
-                    for out in 1..=16 {
-                        p.push(format!("/outputs/main/{out:02}/delay/on"));
-                        p.push(format!("/outputs/main/{out:02}/delay/time"));
-                        p.push(format!("/outputs/main/{out:02}/src"));
-                    }
-                    for out in 1..=6 {
-                        p.push(format!("/outputs/aux/{out:02}/src"));
-                    }
-                    p
-                }
-                MixerModel::XR18 => {
-                    let mut p: Vec<String> = (1..=8)
-                        .map(|n| format!("/config/chlink/{n:02}"))
-                        .chain((1..=3).map(|n| format!("/config/buslink/{n:02}")))
-                        .chain((1..=2).map(|n| format!("/config/fxlink/{n:02}")))
-                        .collect();
-                    p.push("/config/linkcfg/hadly".to_owned());
-                    p.push("/config/linkcfg/eq".to_owned());
-                    p.push("/config/linkcfg/dyn".to_owned());
-                    p.push("/config/linkcfg/fdrmute".to_owned());
-                    p.extend((1..=16).map(|n| format!("/ch/{n:02}/config/source")));
-                    p.push("/config/routing/OUT/1-4".to_owned());
-                    p.push("/config/routing/OUT/5-8".to_owned());
-                    p.push("/config/routing/OUT/9-12".to_owned());
-                    p.push("/config/routing/OUT/13-16".to_owned());
-                    for out in 1..=6 {
-                        p.push(format!("/outputs/main/{out:02}/delay/on"));
-                        p.push(format!("/outputs/main/{out:02}/delay/time"));
-                        p.push(format!("/outputs/main/{out:02}/src"));
-                    }
-                    for out in 1..=2 {
-                        p.push(format!("/outputs/aux/{out:02}/src"));
-                    }
-                    p
-                }
-            };
-            return Some(Task::perform(
-                async move {
-                    crate::ParameterProbe::new(mixer_addr)
-                        .with_timeout(Duration::from_millis(1000))
-                        .load_batch(&paths)
-                        .map_err(|error| error.to_string())
-                },
-                Message::ParametersLoaded,
-            ));
+            return Some(spawn_load_routing_parameters(mixer_addr, app.mixer_model));
         }
         AppView::Rta => {
             let paths = vec![

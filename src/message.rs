@@ -11,7 +11,6 @@ use crate::parameters::OscValue;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppView {
     Mixer,
-    Channel,
     Config,
     Gate,
     Dyn,

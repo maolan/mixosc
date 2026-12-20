@@ -7,8 +7,8 @@ use crate::ui::widgets::*;
 use maolan_widgets::iced::widget::{Space, button, container, row, text};
 use maolan_widgets::iced::{Background, Border, Color, Element, Fill, Length, Theme};
 use maolan_widgets::iced_fonts::lucide::{
-    activity, audio_lines, audio_waveform, equal, file_input, git_merge, panel_left, save, send,
-    settings, shield, sliders_vertical, toggle_left,
+    activity, audio_lines, audio_waveform, equal, file_input, git_merge, save, send, settings,
+    shield, sliders_vertical, toggle_left,
 };
 
 #[derive(Clone, Copy)]
@@ -180,16 +180,11 @@ pub(crate) fn spill_bar(app: &StatusApp) -> Element<'static, Message> {
 }
 
 pub(crate) fn top_nav_bar(app: &StatusApp) -> Element<'static, Message> {
-    const TABS: [NavTab; 13] = [
+    const TABS: [NavTab; 12] = [
         NavTab {
             icon: sliders_vertical,
             label: "Mixer",
             view: AppView::Mixer,
-        },
-        NavTab {
-            icon: panel_left,
-            label: "Channel",
-            view: AppView::Channel,
         },
         NavTab {
             icon: file_input,
