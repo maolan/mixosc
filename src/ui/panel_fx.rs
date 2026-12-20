@@ -280,17 +280,34 @@ fn x32_fx_detail_panel(app: &StatusApp) -> Element<'_, Message> {
     }
 
     let parameters = x32_fx_parameter_controls(app, &base, fx_name);
+    let parameter_scroll_direction = fx_parameter_scroll_direction(fx_name);
 
     top_panel_shell(
         column![
             slots,
             settings,
             scrollable(parameters)
+                .direction(parameter_scroll_direction)
                 .width(Length::Fill)
                 .height(Length::Fixed(280.0)),
         ]
         .spacing(10),
     )
+}
+
+fn is_graphic_eq(fx_name: &str) -> bool {
+    matches!(fx_name, "GEQ2" | "GEQ" | "TEQ2" | "TEQ")
+}
+
+fn fx_parameter_scroll_direction(fx_name: &str) -> scrollable::Direction {
+    match fx_name {
+        "GEQ2" | "TEQ2" => scrollable::Direction::Both {
+            vertical: scrollable::Scrollbar::new(),
+            horizontal: scrollable::Scrollbar::new(),
+        },
+        "GEQ" | "TEQ" => scrollable::Direction::Horizontal(scrollable::Scrollbar::new()),
+        _ => scrollable::Direction::Vertical(scrollable::Scrollbar::new()),
+    }
 }
 
 fn x32_fx_parameter_controls<'a>(
@@ -301,21 +318,34 @@ fn x32_fx_parameter_controls<'a>(
     let Some(definition) = x32_fx::fx_definition(fx_name) else {
         return text("No parameters available for this effect").into();
     };
-    const PARAMETERS_PER_ROW: usize = 8;
+    let graphic_eq = is_graphic_eq(fx_name);
+    let parameters_per_row = match fx_name {
+        "GEQ2" | "TEQ2" => definition.parameters.len() / 2,
+        "GEQ" | "TEQ" => definition.parameters.len(),
+        "AMP" | "AMP2" => 9,
+        _ => 8,
+    };
 
     definition
         .parameters
-        .chunks(PARAMETERS_PER_ROW)
+        .chunks(parameters_per_row)
         .enumerate()
         .fold(column!().spacing(8), |column, (chunk_index, chunk)| {
-            let controls =
-                chunk
-                    .iter()
-                    .enumerate()
-                    .fold(row!().spacing(12), |row, (offset, parameter)| {
-                        let index = chunk_index * PARAMETERS_PER_ROW + offset + 1;
-                        row.push(x32_fx_parameter_control(app, base, index, parameter))
-                    });
+            let controls = chunk.iter().enumerate().fold(
+                row!().spacing(if graphic_eq { 6 } else { 12 }),
+                |row, (offset, parameter)| {
+                    let index = chunk_index * parameters_per_row + offset + 1;
+                    if graphic_eq {
+                        row.push(x32_graphic_eq_parameter_control(
+                            app, base, index, parameter,
+                        ))
+                    } else {
+                        row.push(x32_fx_parameter_control(
+                            app, base, fx_name, index, parameter,
+                        ))
+                    }
+                },
+            );
             column.push(controls)
         })
         .into()
@@ -340,6 +370,7 @@ pub(crate) fn x32_insert_fx_panel(app: &StatusApp, insert: i32) -> Option<Elemen
         names.iter().map(|name| (*name).to_owned()).collect(),
     );
     let parameters = x32_fx_parameter_controls(app, &base, fx_name);
+    let parameter_scroll_direction = fx_parameter_scroll_direction(fx_name);
     Some(
         container(
             column![
@@ -348,6 +379,7 @@ pub(crate) fn x32_insert_fx_panel(app: &StatusApp, insert: i32) -> Option<Elemen
                     .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
                 effect,
                 scrollable(parameters)
+                    .direction(parameter_scroll_direction)
                     .width(Length::Fill)
                     .height(Length::Fixed(200.0)),
             ]
@@ -378,19 +410,64 @@ fn normalized_fx_parameter(app: &StatusApp, path: &str) -> f32 {
     }
 }
 
-fn x32_fx_parameter_control<'a>(
+fn x32_graphic_eq_parameter_control<'a>(
     app: &'a StatusApp,
     base: &str,
     index: usize,
     parameter: &'a FxParameter,
 ) -> Element<'a, Message> {
     let path = format!("{base}/par/{index:02}");
+    let value = normalized_fx_parameter(app, &path);
+    let label = parameter
+        .name
+        .strip_suffix(" A")
+        .or_else(|| parameter.name.strip_suffix(" B"))
+        .or_else(|| parameter.name.strip_suffix(" L/R"))
+        .unwrap_or(parameter.name);
+    let label = label.strip_suffix(" Level").unwrap_or(label);
+
+    let knob_label = label
+        .replace(" Hz", "\u{00a0}Hz")
+        .replace(" kHz", "\u{00a0}kHz");
+
+    knob(
+        Knob {
+            label: knob_label,
+            value,
+            range: 0.0..=1.0,
+            default: 0.5,
+            step: 0.001,
+            value_text: parameter.kind.format(label, value),
+            assigned: false,
+        },
+        move |next| Message::ParameterChanged(path.clone(), OscValue::Float(next)),
+        Message::ParameterSetFinished(Ok(())),
+    )
+}
+
+fn x32_fx_parameter_control<'a>(
+    app: &'a StatusApp,
+    base: &str,
+    fx_name: &str,
+    index: usize,
+    parameter: &'a FxParameter,
+) -> Element<'a, Message> {
+    let path = format!("{base}/par/{index:02}");
+    let label = if fx_name == "AMP2" {
+        parameter
+            .name
+            .strip_suffix(" A")
+            .or_else(|| parameter.name.strip_suffix(" B"))
+            .unwrap_or(parameter.name)
+    } else {
+        parameter.name
+    };
 
     match parameter.kind {
         FxParameterKind::Enum(values) if values == ["OFF", "ON"] => {
             let selected = usize::try_from(param_int(app, &path).max(0)).unwrap_or_default();
             column![
-                text(parameter.name).size(11),
+                text(label).size(11),
                 MultiToggler::new(
                     ["OFF", "ON"],
                     selected,
@@ -407,7 +484,7 @@ fn x32_fx_parameter_control<'a>(
             .into()
         }
         FxParameterKind::Enum(values) => row![
-            text(parameter.name)
+            text(label)
                 .size(11)
                 .width(Length::Fixed(100.0))
                 .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
@@ -424,12 +501,12 @@ fn x32_fx_parameter_control<'a>(
             let value = normalized_fx_parameter(app, &path);
             knob(
                 Knob {
-                    label: parameter.name.to_owned(),
+                    label: label.to_owned(),
                     value,
                     range: 0.0..=1.0,
                     default: value,
                     step: 0.001,
-                    value_text: kind.format(parameter.name, value),
+                    value_text: kind.format(label, value),
                     assigned: false,
                 },
                 move |next| Message::ParameterChanged(path.clone(), OscValue::Float(next)),

@@ -6,8 +6,22 @@ use crate::ui::format::*;
 use crate::ui::panel_fx::output_routing_message;
 use crate::ui::widgets::*;
 use maolan_widgets::horizontal_slider::horizontal_slider;
-use maolan_widgets::iced::widget::{Space, button, column, container, row, scrollable, text};
+use maolan_widgets::iced::widget::{
+    Space, button, column, container, pick_list, row, scrollable, text,
+};
 use maolan_widgets::iced::{Background, Border, Color, Element, Length, Theme};
+
+fn input_source_selector(path: String, current: i32) -> Element<'static, Message> {
+    let names: Vec<String> = (0..=64).map(auxin_source_name).collect();
+    let selected = names.get(current as usize).cloned();
+    pick_list(names.clone(), selected, move |selected| {
+        let value = names.iter().position(|name| name == &selected).unwrap_or(0) as i32;
+        Message::ParameterChanged(path.clone(), OscValue::Int(value))
+    })
+    .text_size(9)
+    .width(Length::Fixed(56.0))
+    .into()
+}
 
 pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
     let mut panels = row!().spacing(8);
@@ -63,7 +77,12 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             )
         })
         .into();
-    panels = panels.push(detail_panel("Ch Link", chlink_col));
+    panels = panels.push(routing_box(
+        "Ch Link",
+        scrollable(chlink_col)
+            .spacing(4)
+            .height(Length::Fixed(200.0)),
+    ));
 
     let mut link_col = column!().spacing(3);
     for n in 1..=4 {
@@ -262,7 +281,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             .align_y(maolan_widgets::iced::Alignment::Center),
         );
     }
-    panels = panels.push(detail_panel("Bus/FX/Mtx", link_col));
+    panels = panels.push(routing_box("Bus/FX/Mtx", link_col));
 
     let linkcfg_hadly = param_bool(app, "/config/linkcfg/hadly");
     let linkcfg_eq = param_bool(app, "/config/linkcfg/eq");
@@ -280,7 +299,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         ),
     ]
     .spacing(6);
-    panels = panels.push(detail_panel("Link Cfg", linkcfg_col));
+    panels = panels.push(routing_box("Link Cfg", linkcfg_col));
 
     let src_col: Element<'_, Message> = (1..=32)
         .fold(column!().spacing(3), |col, ch| {
@@ -295,19 +314,16 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                         .size(10)
                         .width(Length::Fixed(40.0))
                         .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                    param_slider_labeled("Src", path, val as f32 / 64.0, |v| format!(
-                        "{:.0}",
-                        v * 64.0
-                    )),
+                    input_source_selector(path, val),
                 ]
                 .spacing(4)
                 .align_y(maolan_widgets::iced::Alignment::Center),
             )
         })
         .into();
-    panels = panels.push(detail_panel(
+    panels = panels.push(routing_box(
         "Ch Source",
-        scrollable(src_col).height(Length::Fixed(200.0)),
+        scrollable(src_col).spacing(4).height(Length::Fixed(200.0)),
     ));
 
     if app.mixer_model == MixerModel::X32 {
@@ -324,21 +340,62 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                             .size(10)
                             .width(Length::Fixed(40.0))
                             .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                        param_slider_labeled("Src", path, val as f32 / 64.0, |v| {
-                            auxin_source_name((v * 64.0).round() as i32)
-                        }),
+                        input_source_selector(path, val),
                     ]
                     .spacing(4)
                     .align_y(maolan_widgets::iced::Alignment::Center),
                 )
             })
             .into();
-        panels = panels.push(detail_panel(
+        panels = panels.push(routing_box(
             "Aux In Src",
-            scrollable(aux_in_src_col).height(Length::Fixed(120.0)),
+            scrollable(aux_in_src_col)
+                .spacing(4)
+                .height(Length::Fixed(200.0)),
         ));
     }
 
+    let output_route_names: Vec<String> = [
+        "Analog 1-4",
+        "Analog 9-12",
+        "Analog 17-20",
+        "Analog 25-28",
+        "AES50-A 1-4",
+        "AES50-A 9-12",
+        "AES50-A 17-20",
+        "AES50-A 25-28",
+        "AES50-A 33-36",
+        "AES50-A 41-44",
+        "AES50-B 1-4",
+        "AES50-B 9-12",
+        "AES50-B 17-20",
+        "AES50-B 25-28",
+        "AES50-B 33-36",
+        "AES50-B 41-44",
+        "Card 1-4",
+        "Card 9-12",
+        "Card 17-20",
+        "Card 25-28",
+        "Output 1-4",
+        "Output 9-12",
+        "P16 1-4",
+        "P16 9-12",
+        "Aux/Control Room",
+        "Aux/Talkback",
+        "USB Out 1-4",
+        "USB Out 9-12",
+        "USB Out 17-20",
+        "USB Out 25-28",
+        "USB Out 33-36",
+        "USB Out 41-44",
+        "USB In 1-4",
+        "USB In 9-12",
+        "USB In 17-20",
+        "USB In 25-28",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
     let out_routing_col: Element<'_, Message> = [
         ("/config/routing/OUT/1-4", 1u8),
         ("/config/routing/OUT/5-8", 5u8),
@@ -356,24 +413,24 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             let out_num = offset + i;
             let src = (val >> (i * 8)) & 0xFF;
             let path = path.to_owned();
-            let prev = (src - 1).max(0);
-            let next = (src + 1).min(255);
+            let names = output_route_names.clone();
             group_col = group_col.push(
                 row![
                     text(format!("Out {out_num:02}"))
                         .size(9)
                         .width(Length::Fixed(40.0))
                         .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                    button(text("-").size(9))
-                        .on_press(output_routing_message(path.clone(), i, prev, app))
-                        .padding([1, 4]),
-                    text(format!("{:02}", src))
-                        .size(9)
-                        .width(Length::Fixed(20.0))
-                        .color(Color::from_rgb8(0xA9, 0xAC, 0xB3)),
-                    button(text("+").size(9))
-                        .on_press(output_routing_message(path.clone(), i, next, app))
-                        .padding([1, 4]),
+                    pick_list(
+                        names.clone(),
+                        names.get(src as usize).cloned(),
+                        move |selected| {
+                            let source =
+                                names.iter().position(|name| name == &selected).unwrap_or(0) as i32;
+                            output_routing_message(path.clone(), i, source, app)
+                        }
+                    )
+                    .text_size(9)
+                    .width(Length::Fixed(112.0)),
                 ]
                 .spacing(2)
                 .align_y(maolan_widgets::iced::Alignment::Center),
@@ -382,9 +439,11 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         col.push(group_col)
     })
     .into();
-    panels = panels.push(detail_panel(
+    panels = panels.push(routing_box(
         "Out Route",
-        scrollable(out_routing_col).height(Length::Fixed(200.0)),
+        scrollable(out_routing_col)
+            .spacing(4)
+            .height(Length::Fixed(200.0)),
     ));
 
     let out_delay_col: Element<'_, Message> = (1..=16)
@@ -439,28 +498,30 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             )
         })
         .into();
-    panels = panels.push(detail_panel(
+    panels = panels.push(routing_box(
         "Out Delay",
-        scrollable(out_delay_col).height(Length::Fixed(200.0)),
+        scrollable(out_delay_col)
+            .spacing(4)
+            .height(Length::Fixed(200.0)),
     ));
 
-    let output_src_name = |src: i32| -> &'static str {
-        match src {
-            0 => "OFF",
-            1 => "Main L",
-            2 => "Main R",
-            3 => "M/C",
-            4..=19 => "MixBus",
-            20..=25 => "Matrix",
-            26..=57 => "DirOut",
-            58..=65 => "DirAux",
-            66..=73 => "DirFX",
-            74 => "Mon L",
-            75 => "Mon R",
-            76 => "TB",
-            _ => "?",
-        }
-    };
+    let output_source_names: Vec<String> = (0..=76)
+        .map(|src| match src {
+            0 => "OFF".to_owned(),
+            1 => "Main L".to_owned(),
+            2 => "Main R".to_owned(),
+            3 => "M/C".to_owned(),
+            4..=19 => format!("Bus {:02}", src - 3),
+            20..=25 => format!("Mtx {:02}", src - 19),
+            26..=57 => format!("Ch {:02}", src - 25),
+            58..=65 => format!("Aux {:02}", src - 57),
+            66..=73 => format!("FX {}", src - 65),
+            74 => "Mon L".to_owned(),
+            75 => "Mon R".to_owned(),
+            76 => "TB".to_owned(),
+            _ => unreachable!(),
+        })
+        .collect();
 
     let out_src_col: Element<'_, Message> = (1..=16)
         .fold(column!().spacing(2), |col, out| {
@@ -469,33 +530,38 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                 Some(OscValue::Int(v)) => *v,
                 _ => 0,
             };
-            let prev = (val - 1).max(0);
-            let next = (val + 1).min(76);
+            let selected = usize::try_from(val.clamp(0, 76)).unwrap_or_default();
+            let names = output_source_names.clone();
             col.push(
                 row![
                     text(format!("Out {out:02}"))
                         .size(9)
                         .width(Length::Fixed(40.0))
                         .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                    button(text("-").size(9))
-                        .on_press(Message::ParameterChanged(path.clone(), OscValue::Int(prev)))
-                        .padding([1, 4]),
-                    text(output_src_name(val))
-                        .size(9)
-                        .width(Length::Fixed(44.0))
-                        .color(Color::from_rgb8(0xA9, 0xAC, 0xB3)),
-                    button(text("+").size(9))
-                        .on_press(Message::ParameterChanged(path, OscValue::Int(next)))
-                        .padding([1, 4]),
+                    pick_list(
+                        names.clone(),
+                        names.get(selected).cloned(),
+                        move |selected_name| {
+                            let selected = names
+                                .iter()
+                                .position(|name| name == &selected_name)
+                                .unwrap_or(0) as i32;
+                            Message::ParameterChanged(path.clone(), OscValue::Int(selected))
+                        },
+                    )
+                    .text_size(9)
+                    .width(Length::Fixed(80.0)),
                 ]
                 .spacing(2)
                 .align_y(maolan_widgets::iced::Alignment::Center),
             )
         })
         .into();
-    panels = panels.push(detail_panel(
+    panels = panels.push(routing_box(
         "Out Src",
-        scrollable(out_src_col).height(Length::Fixed(200.0)),
+        scrollable(out_src_col)
+            .spacing(12)
+            .height(Length::Fixed(200.0)),
     ));
 
     let aux_src_col: Element<'_, Message> = (1..=6)
@@ -505,33 +571,38 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                 Some(OscValue::Int(v)) => *v,
                 _ => 0,
             };
-            let prev = (val - 1).max(0);
-            let next = (val + 1).min(76);
+            let selected = usize::try_from(val.clamp(0, 76)).unwrap_or_default();
+            let names = output_source_names.clone();
             col.push(
                 row![
                     text(format!("Aux {out:02}"))
                         .size(9)
                         .width(Length::Fixed(40.0))
                         .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                    button(text("-").size(9))
-                        .on_press(Message::ParameterChanged(path.clone(), OscValue::Int(prev)))
-                        .padding([1, 4]),
-                    text(output_src_name(val))
-                        .size(9)
-                        .width(Length::Fixed(44.0))
-                        .color(Color::from_rgb8(0xA9, 0xAC, 0xB3)),
-                    button(text("+").size(9))
-                        .on_press(Message::ParameterChanged(path, OscValue::Int(next)))
-                        .padding([1, 4]),
+                    pick_list(
+                        names.clone(),
+                        names.get(selected).cloned(),
+                        move |selected_name| {
+                            let selected = names
+                                .iter()
+                                .position(|name| name == &selected_name)
+                                .unwrap_or(0) as i32;
+                            Message::ParameterChanged(path.clone(), OscValue::Int(selected))
+                        },
+                    )
+                    .text_size(9)
+                    .width(Length::Fixed(80.0)),
                 ]
                 .spacing(2)
                 .align_y(maolan_widgets::iced::Alignment::Center),
             )
         })
         .into();
-    panels = panels.push(detail_panel(
+    panels = panels.push(routing_box(
         "Aux Src",
-        scrollable(aux_src_col).height(Length::Fixed(120.0)),
+        scrollable(aux_src_col)
+            .spacing(12)
+            .height(Length::Fixed(200.0)),
     ));
 
     top_panel_shell(panels)
@@ -713,6 +784,21 @@ pub(crate) fn detail_panel<'a>(
     title: &'static str,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
+    sized_detail_panel(title, content, Length::Fixed(160.0))
+}
+
+fn routing_box<'a>(
+    title: &'static str,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    sized_detail_panel(title, content, Length::Shrink)
+}
+
+fn sized_detail_panel<'a>(
+    title: &'static str,
+    content: impl Into<Element<'a, Message>>,
+    width: Length,
+) -> Element<'a, Message> {
     container(
         column![
             text(title)
@@ -734,7 +820,7 @@ pub(crate) fn detail_panel<'a>(
     })
     .padding([10, 10])
     .height(Length::Fixed(220.0))
-    .width(Length::Fixed(160.0))
+    .width(width)
     .into()
 }
 
