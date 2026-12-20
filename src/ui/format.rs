@@ -106,18 +106,18 @@ pub(crate) fn logf_value(raw: f32, min: f32, max: f32) -> f32 {
 
 pub(crate) fn format_hz(value: f32) -> String {
     if value >= 1000.0 {
-        format!("{:.2} kHz", value / 1000.0)
+        format!("{:.2}\u{a0}kHz", value / 1000.0)
     } else {
-        format!("{:.1} Hz", value)
+        format!("{:.1}\u{a0}Hz", value)
     }
 }
 
 pub(crate) fn format_db(value: f32) -> String {
-    format!("{value:+.2} dB")
+    format!("{value:+.2}\u{a0}dB")
 }
 
 pub(crate) fn format_db1(value: f32) -> String {
-    format!("{value:+.1} dB")
+    format!("{value:+.1}\u{a0}dB")
 }
 
 pub(crate) fn format_ms(value: f32) -> String {
