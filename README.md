@@ -62,6 +62,10 @@ For the strips that support them, the UI shows and updates in real time:
 
 The app subscribes to live OSC updates with `/xremote` and meter subscriptions, so local changes on the mixer are reflected back into the UI.
 
+### X32 protocol library
+
+The reusable `protocol` module provides a firmware 4.x command catalog, bounded OSC codec, command builders, all 17 meter definitions, value conversions, asynchronous `X32Session`, subscription renewal, and unified `X32State`. It covers configuration, all strip types, effects, outputs, shows/libraries, preferences, USB, X-Live, meters, and subscriptions. +48 V phantom-power control is intentionally excluded.
+
 ## What is implemented per strip type
 
 ### X32
@@ -127,7 +131,7 @@ When no port is given, the app tries the default ports automatically.
 
 ## Library surface
 
-The crate exports OSC helpers from `src/common.rs`, with model-specific implementations in `src/x32.rs` and `src/xr18.rs`:
+The crate exports model-specific helpers from `src/codec/`, shared OSC helpers from `src/osc.rs`, and complete X32 protocol support from `src/protocol/`:
 
 - Discovery and connectivity: `DiscoveryProbe`, `ConnectionProbe`, `DiscoveredMixer`, `ProbeOutcome`
 - Strip state loading and control: `FaderBankProbe`, `PanBankProbe`, `GainBankProbe`, `SendBankProbe`, `MuteBankProbe`, `SoloBankProbe`, `NameBankProbe`, `ColorBankProbe`

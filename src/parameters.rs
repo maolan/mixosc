@@ -1038,10 +1038,6 @@ pub mod path {
         format!("/headamp/{n1:02}/gain")
     }
 
-    pub fn headamp_phatom(n1: u8) -> String {
-        format!("/headamp/{n1:02}/phatom")
-    }
-
     pub fn main_m_config_color() -> String {
         String::from("/main/m/config/color")
     }
@@ -1985,14 +1981,12 @@ impl FxParam {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeadampParam {
     Gain,
-    Phatom,
 }
 
 impl HeadampParam {
     pub fn path(&self, strip: u8) -> String {
         match self {
             Self::Gain => format!("/headamp/{strip:02}/gain"),
-            Self::Phatom => format!("/headamp/{strip:02}/phatom"),
         }
     }
 }
