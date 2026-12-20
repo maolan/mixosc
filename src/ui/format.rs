@@ -196,20 +196,6 @@ pub(crate) fn x32_fader_db(value: f32) -> f32 {
     }
 }
 
-pub(crate) fn x32_fader_normalized_for_db(db: f32) -> f32 {
-    let db = db.clamp(-90.0, 10.0);
-
-    if db >= -10.0 {
-        (db + 30.0) / 40.0
-    } else if db >= -30.0 {
-        (db + 50.0) / 80.0
-    } else if db >= -60.0 {
-        (db + 70.0) / 160.0
-    } else {
-        (db + 90.0) / 480.0
-    }
-}
-
 pub(crate) fn linear_meter_to_db(value: f32) -> f32 {
     let value = value.max(0.000_031_622_78);
     (20.0 * value.log10()).clamp(-90.0, 20.0)
@@ -248,15 +234,6 @@ pub(crate) fn main_base_path(model: MixerModel) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn x32_fader_scale_inverse_matches_fader_curve() {
-        for db in [-50.0, -30.0, -10.0, -5.0, 0.0, 5.0, 10.0] {
-            let normalized = x32_fader_normalized_for_db(db);
-            assert!((x32_fader_db(normalized) - db).abs() < 0.001);
-        }
-        assert!((x32_fader_normalized_for_db(0.0) - 0.75).abs() < 0.001);
-    }
 
     #[test]
     fn x32_key_sources_use_documented_enum_indices() {

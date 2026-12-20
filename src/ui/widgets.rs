@@ -1,7 +1,6 @@
 use crate::message::Message;
 use crate::parameters::OscValue;
 use crate::state::StatusApp;
-use crate::ui::format::*;
 use maolan_widgets::horizontal_slider::horizontal_slider;
 use maolan_widgets::iced::widget::{
     Space, button, canvas,
@@ -21,7 +20,9 @@ pub(crate) const FADER_SCALE_OUTER_PAD_Y: f32 = 7.0;
 pub(crate) struct FaderTicks;
 
 impl FaderTicks {
-    const VALUES: [f32; 9] = [-50.0, -40.0, -30.0, -20.0, -10.0, -5.0, 0.0, 5.0, 10.0];
+    const VALUES: [f32; 13] = [
+        -90.0, -80.0, -70.0, -60.0, -50.0, -40.0, -30.0, -20.0, -10.0, -5.0, 0.0, 5.0, 10.0,
+    ];
 
     fn label(db: f32) -> String {
         if db == 0.0 {
@@ -51,8 +52,8 @@ impl<Message> canvas::Program<Message> for FaderTicks {
         let effective_height = (bounds.height - FADER_SCALE_OUTER_PAD_Y * 2.0).max(1.0);
         let tick_x = FADER_SCALE_GAP;
 
-        for db in Self::VALUES {
-            let normalized = x32_fader_normalized_for_db(db);
+        for (index, db) in Self::VALUES.iter().enumerate() {
+            let normalized = index as f32 / (Self::VALUES.len() - 1) as f32;
             let y = effective_height * (1.0 - normalized);
             let label_y = (y - 4.0).clamp(0.0, (effective_height - 10.0).max(0.0));
             frame.fill(
@@ -63,7 +64,7 @@ impl<Message> canvas::Program<Message> for FaderTicks {
                 Color::from_rgba(0.62, 0.67, 0.77, 0.78),
             );
             frame.fill_text(Text {
-                content: Self::label(db),
+                content: Self::label(*db),
                 position: Point::new(tick_x + 6.0, FADER_SCALE_OUTER_PAD_Y + label_y),
                 color: Color::from_rgba(0.9, 0.92, 0.96, 0.9),
                 size: 8.0.into(),
