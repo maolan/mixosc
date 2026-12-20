@@ -1,5 +1,6 @@
 use crate::message::{AppView, Message, SelectedStrip};
 use crate::model::{FaderTarget, GainSource};
+use crate::parameters::OscValue;
 use crate::state::StatusApp;
 use crate::ui::format::*;
 use crate::ui::nav::{mixer_accent_color, strip_in_spill, strip_module_item};
@@ -190,6 +191,12 @@ pub(crate) fn mixer_strips(app: &StatusApp) -> Element<'_, Message> {
                 })
                 .into()
             };
+            let icon_path = format!("{}/config/icon", strip_base_path(target, app.mixer_model));
+            let icon_value = match app.parameter_values.get(&icon_path) {
+                Some(OscValue::Int(value)) => *value,
+                _ => 0,
+            };
+            strip = strip.push(icon_display(icon_value, 32.0));
             strip = strip.push(name_element);
             if !matches!(target, FaderTarget::Mtx(_)) {
                 strip = strip.push(solo_button);
@@ -272,6 +279,14 @@ pub(crate) fn mixer_strips(app: &StatusApp) -> Element<'_, Message> {
         column![
             Space::new().height(Length::Fixed(26.0)),
             Space::new().height(Length::Fixed(0.0)),
+            {
+                let icon_path = format!("{}/config/icon", main_base_path(app.mixer_model));
+                let icon_value = match app.parameter_values.get(&icon_path) {
+                    Some(OscValue::Int(value)) => *value,
+                    _ => 0,
+                };
+                icon_display(icon_value, 32.0)
+            },
             {
                 let master_color_val = app.master_color.unwrap_or(0);
                 let color_rgb = x32_color_to_rgb(master_color_val);
@@ -446,86 +461,4 @@ pub(crate) fn strip_mixer_top(
         );
     }
     top.push(pan_block).into()
-}
-
-pub(crate) fn gate_summary<'a>(app: &'a StatusApp, base: &str) -> Element<'a, Message> {
-    let on = param_bool(app, &format!("{base}/gate/on"));
-    let thr = param_float(app, &format!("{base}/gate/thr"));
-    column![
-        param_toggle(if on { "ON" } else { "OFF" }, format!("{base}/gate/on"), on),
-        text(format!("Thr: {thr:.1}"))
-            .size(11)
-            .color(Color::from_rgb8(0xA9, 0xAC, 0xB3)),
-    ]
-    .spacing(4)
-    .align_x(maolan_widgets::iced::Alignment::Center)
-    .into()
-}
-
-pub(crate) fn eq_summary<'a>(app: &'a StatusApp, base: &str, bands: u8) -> Element<'a, Message> {
-    let on = param_bool(app, &format!("{base}/eq/on"));
-    column![
-        param_toggle(if on { "ON" } else { "OFF" }, format!("{base}/eq/on"), on),
-        text(format!("{bands} bands"))
-            .size(11)
-            .color(Color::from_rgb8(0xA9, 0xAC, 0xB3)),
-    ]
-    .spacing(4)
-    .align_x(maolan_widgets::iced::Alignment::Center)
-    .into()
-}
-
-pub(crate) const DYN_RATIO_NAMES: [&str; 12] = [
-    "1.1", "1.3", "1.5", "2.0", "2.5", "3.0", "4.0", "5.0", "7.0", "10", "20", "100",
-];
-
-pub(crate) fn dyn_summary<'a>(app: &'a StatusApp, base: &str) -> Element<'a, Message> {
-    let on = param_bool(app, &format!("{base}/dyn/on"));
-    let thr = param_float(app, &format!("{base}/dyn/thr"));
-    let ratio_idx = param_float(app, &format!("{base}/dyn/ratio")) as i32;
-    let ratio_name = DYN_RATIO_NAMES
-        .get(ratio_idx as usize)
-        .copied()
-        .unwrap_or("?");
-    column![
-        param_toggle(if on { "ON" } else { "OFF" }, format!("{base}/dyn/on"), on),
-        text(format!("Thr: {thr:.1}"))
-            .size(11)
-            .color(Color::from_rgb8(0xA9, 0xAC, 0xB3)),
-        text(format!("Ratio: {ratio_name}"))
-            .size(11)
-            .color(Color::from_rgb8(0xA9, 0xAC, 0xB3)),
-    ]
-    .spacing(4)
-    .align_x(maolan_widgets::iced::Alignment::Center)
-    .into()
-}
-
-pub(crate) fn module_summary_panel<'a>(
-    title: &'static str,
-    content: Element<'a, Message>,
-) -> Element<'a, Message> {
-    container(
-        column![
-            text(title)
-                .size(12)
-                .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-            content,
-        ]
-        .spacing(8)
-        .align_x(maolan_widgets::iced::Alignment::Center),
-    )
-    .style(|_theme: &Theme| container::Style {
-        background: Some(Background::Color(Color::from_rgb8(0x1A, 0x1A, 0x1C))),
-        border: Border {
-            color: Color::from_rgb8(0x4B, 0x4B, 0x4B),
-            width: 1.0,
-            radius: 0.0.into(),
-        },
-        ..Default::default()
-    })
-    .padding([10, 10])
-    .height(Length::Fixed(220.0))
-    .width(Length::Fixed(140.0))
-    .into()
 }

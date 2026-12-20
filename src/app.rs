@@ -439,6 +439,10 @@ pub fn update_mixer(app: &mut StatusApp, message: Message) -> Task<Message> {
                     }
                 }
                 Ok(ConsoleUpdate::Color(strip)) => {
+                    app.parameter_values.insert(
+                        crate::codec::color_path(strip.target, app.mixer_model),
+                        OscValue::Int(strip.value as i32),
+                    );
                     if strip.target == FaderTarget::Main {
                         app.master_color = Some(strip.value);
                         return Task::none();
@@ -452,7 +456,11 @@ pub fn update_mixer(app: &mut StatusApp, message: Message) -> Task<Message> {
                     }
                 }
                 Ok(ConsoleUpdate::Parameter { path, value }) => {
+                    let reload_gains = path.starts_with("/ch/") && path.ends_with("/config/source");
                     app.parameter_values.insert(path, value);
+                    if reload_gains && let Some(mixer_addr) = app.mixer_addr {
+                        return spawn_load_gains(mixer_addr, app.mixer_model);
+                    }
                 }
                 Err(error) => app.last_error = Some(error),
             }
@@ -576,6 +584,10 @@ pub fn update_mixer(app: &mut StatusApp, message: Message) -> Task<Message> {
             match result {
                 Ok(colors) => {
                     for strip in colors {
+                        app.parameter_values.insert(
+                            crate::codec::color_path(strip.target, app.mixer_model),
+                            OscValue::Int(strip.value as i32),
+                        );
                         if strip.target == FaderTarget::Main {
                             app.master_color = Some(strip.value);
                             continue;
@@ -1042,6 +1054,7 @@ pub fn update_mixer(app: &mut StatusApp, message: Message) -> Task<Message> {
                             spawn_load_mutes(mixer_addr, model),
                             spawn_load_solos(mixer_addr, model),
                             spawn_load_mute_groups(mixer_addr, model),
+                            spawn_load_routing_parameters(mixer_addr, model),
                         ]);
                     }
                 }
@@ -1325,7 +1338,6 @@ fn mixer_tabs(app: &MixOscApp) -> Element<'_, Message> {
 fn top_detail_panel(app: &StatusApp) -> Option<Element<'_, Message>> {
     match app.active_view {
         AppView::Mixer => None,
-        AppView::Channel => Some(channel_detail_panel(app)),
         AppView::Config => Some(config_detail_panel(app)),
         AppView::Gate => Some(gate_detail_panel(app)),
         AppView::Dyn => Some(dyn_detail_panel(app)),

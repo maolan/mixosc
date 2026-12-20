@@ -131,39 +131,6 @@ pub(crate) fn panel_parameter_paths(app: &StatusApp) -> Option<Vec<String>> {
     };
 
     let paths: Vec<String> = match app.active_view {
-        AppView::Channel => {
-            let mut paths = Vec::new();
-            if matches!(target, FaderTarget::Channel(_)) {
-                paths.push(format!("{base}/gate/on"));
-                paths.push(format!("{base}/gate/thr"));
-            }
-            let bands = eq_band_count(target);
-            if bands > 0 {
-                paths.push(format!("{base}/eq/on"));
-            }
-            if !matches!(
-                target,
-                FaderTarget::Aux(_) | FaderTarget::FxRtn(_) | FaderTarget::Dca(_)
-            ) {
-                paths.push(format!("{base}/dyn/on"));
-                paths.push(format!("{base}/dyn/thr"));
-                paths.push(format!("{base}/dyn/ratio"));
-            }
-            if matches!(
-                target,
-                FaderTarget::Channel(_)
-                    | FaderTarget::Aux(_)
-                    | FaderTarget::FxRtn(_)
-                    | FaderTarget::Bus(_)
-            ) {
-                paths.push(format!("{base}/grp/dca"));
-                paths.push(format!("{base}/grp/mute"));
-            }
-            if paths.is_empty() {
-                return None;
-            }
-            paths
-        }
         AppView::Eq => {
             let bands = eq_band_count(target);
             if bands == 0 {
@@ -419,14 +386,14 @@ mod tests {
     }
 
     #[test]
-    fn channel_view_loads_aux_eq_and_sends_integer_enable() {
+    fn eq_view_loads_aux_eq_and_sends_integer_enable() {
         let app = StatusApp {
-            active_view: AppView::Channel,
+            active_view: AppView::Eq,
             selected_strip: Some(SelectedStrip::Strip(32)),
             ..Default::default()
         };
 
-        let paths = panel_parameter_paths(&app).expect("Channel parameter paths");
+        let paths = panel_parameter_paths(&app).expect("EQ parameter paths");
 
         assert!(paths.contains(&"/auxin/01/eq/on".to_owned()));
         assert!(!paths.contains(&"/auxin/01/eq/1/on".to_owned()));

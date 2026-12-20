@@ -5,126 +5,10 @@ use crate::state::StatusApp;
 use crate::ui::eq_graph::eq_graph;
 use crate::ui::format::*;
 use crate::ui::panel_fx::x32_insert_fx_panel;
-use crate::ui::panel_routing::{channel_send_row, detail_panel, top_panel_shell};
-use crate::ui::strips::*;
+use crate::ui::panel_routing::{detail_panel, shrink_detail_panel, top_panel_shell};
 use crate::ui::widgets::*;
-use maolan_widgets::horizontal_slider::horizontal_slider;
-use maolan_widgets::iced::widget::{button, column, container, row, scrollable, text};
+use maolan_widgets::iced::widget::{button, column, row, scrollable, text};
 use maolan_widgets::iced::{Background, Border, Color, Element, Length, Theme};
-
-pub(crate) fn channel_detail_panel(app: &StatusApp) -> Element<'_, Message> {
-    let selected = app.selected_strip.unwrap_or(SelectedStrip::Strip(0));
-    let index = match selected {
-        SelectedStrip::Strip(index) => index,
-        SelectedStrip::Master => 0,
-    };
-    let target = app.visible_strips()[index];
-    let pan_value = app.pans[index].unwrap_or(0.5);
-    let base = strip_base_path(target, app.mixer_model);
-
-    let sends: Element<'_, Message> = match target {
-        FaderTarget::Channel(_) | FaderTarget::Aux(_) | FaderTarget::FxRtn(_) => app
-            .send_buses()
-            .iter()
-            .enumerate()
-            .fold(column!().spacing(4), |column, (bus_index, bus)| {
-                let send_value = app.sends[index][bus_index].unwrap_or(0.0);
-                column.push(channel_send_row(index, bus_index, *bus, send_value))
-            })
-            .into(),
-        FaderTarget::Bus(_) | FaderTarget::Main => app
-            .matrix_sends()
-            .iter()
-            .enumerate()
-            .fold(column!().spacing(4), |column, (bus_index, bus)| {
-                let send_value = app.sends[index][bus_index].unwrap_or(0.0);
-                column.push(channel_send_row(index, bus_index, *bus, send_value))
-            })
-            .into(),
-        FaderTarget::Mtx(_) | FaderTarget::Dca(_) => text("No sends")
-            .size(14)
-            .color(Color::from_rgb8(0x8E, 0x94, 0x9D))
-            .into(),
-    };
-
-    let gate_content: Element<'_, Message> = if matches!(target, FaderTarget::Channel(_)) {
-        gate_summary(app, &base)
-    } else {
-        text("N/A")
-            .size(12)
-            .color(Color::from_rgb8(0x8E, 0x94, 0x9D))
-            .into()
-    };
-
-    let eq_content: Element<'_, Message> = {
-        let bands = eq_band_count(target);
-        if bands > 0 {
-            eq_summary(app, &base, bands)
-        } else {
-            text("N/A")
-                .size(12)
-                .color(Color::from_rgb8(0x8E, 0x94, 0x9D))
-                .into()
-        }
-    };
-
-    let dyn_content: Element<'_, Message> = if matches!(
-        target,
-        FaderTarget::Aux(_) | FaderTarget::FxRtn(_) | FaderTarget::Dca(_)
-    ) {
-        text("N/A")
-            .size(12)
-            .color(Color::from_rgb8(0x8E, 0x94, 0x9D))
-            .into()
-    } else {
-        dyn_summary(app, &base)
-    };
-
-    let gate_panel = module_summary_panel("Noise Gate", gate_content);
-    let eq_panel = module_summary_panel("Equalizer", eq_content);
-    let dyn_panel = module_summary_panel("Dynamics", dyn_content);
-    let sends_panel = detail_panel("Bus Sends", sends);
-
-    let groups_panel: Option<Element<'_, Message>> = if matches!(
-        target,
-        FaderTarget::Channel(_) | FaderTarget::Aux(_) | FaderTarget::FxRtn(_) | FaderTarget::Bus(_)
-    ) {
-        Some(detail_panel(
-            "Groups",
-            column![dca_group_chips(app, &base), mute_group_chips(app, &base),].spacing(8),
-        ))
-    } else {
-        None
-    };
-
-    let balance_panel = detail_panel(
-        "Balance",
-        column![
-            text(format_pan_label(pan_value))
-                .size(18)
-                .color(Color::from_rgb8(0xE6, 0xE8, 0xEE)),
-            horizontal_slider(0.0..=1.0, pan_value, move |next| Message::PanChanged(
-                index, next
-            ))
-            .step(0.01)
-            .double_click_reset(0.5)
-            .width(Length::Fixed(150.0))
-            .height(Length::Fixed(14.0)),
-        ]
-        .spacing(10)
-        .align_x(maolan_widgets::iced::Alignment::Center),
-    );
-
-    let mut panels_row = row![gate_panel, eq_panel, dyn_panel, sends_panel,].spacing(2);
-    if let Some(groups) = groups_panel {
-        panels_row = panels_row.push(groups);
-    }
-    panels_row = panels_row.push(balance_panel);
-    container(panels_row)
-        .height(Length::Shrink)
-        .width(Length::Fill)
-        .into()
-}
 
 pub(crate) fn dca_group_chips<'a>(app: &'a StatusApp, base: &str) -> Element<'a, Message> {
     let path = format!("{base}/grp/dca");
@@ -328,7 +212,7 @@ pub(crate) fn config_detail_panel_for_base<'a>(
                     &["12", "18", "24"],
                 ));
             }
-            panels = panels.push(detail_panel("Preamp", preamp_col));
+            panels = panels.push(shrink_detail_panel("Preamp", preamp_col));
         }
         FaderTarget::Mtx(_) => {
             let invert = param_bool(app, &format!("{base}/preamp/invert"));
@@ -338,7 +222,7 @@ pub(crate) fn config_detail_panel_for_base<'a>(
                 invert
             ),]
             .spacing(8);
-            panels = panels.push(detail_panel("Preamp", col));
+            panels = panels.push(shrink_detail_panel("Preamp", col));
         }
         _ => {}
     }
@@ -346,7 +230,7 @@ pub(crate) fn config_detail_panel_for_base<'a>(
     if matches!(target, FaderTarget::Channel(_) | FaderTarget::Aux(_)) {
         let delay_on = param_bool(app, &format!("{base}/delay/on"));
         let delay_time = param_float(app, &format!("{base}/delay/time"));
-        panels = panels.push(detail_panel(
+        panels = panels.push(shrink_detail_panel(
             "Delay",
             column![
                 param_toggle("On", format!("{base}/delay/on"), delay_on),
@@ -356,52 +240,6 @@ pub(crate) fn config_detail_panel_for_base<'a>(
             ]
             .spacing(8),
         ));
-    }
-
-    if matches!(
-        target,
-        FaderTarget::Channel(_) | FaderTarget::Bus(_) | FaderTarget::Mtx(_) | FaderTarget::Main
-    ) {
-        let insert_on = param_bool(app, &format!("{base}/insert/on"));
-        let insert_pos = param_bool(app, &format!("{base}/insert/pos"));
-        let insert_sel = match app.parameter_values.get(&format!("{base}/insert/sel")) {
-            Some(OscValue::Int(v)) => *v,
-            _ => 0,
-        };
-        let insert_col = column![
-            param_toggle("On", format!("{base}/insert/on"), insert_on),
-            param_toggle("Post", format!("{base}/insert/pos"), insert_pos),
-            insert_selector(format!("{base}/insert/sel"), insert_sel),
-        ]
-        .spacing(8);
-        let title = if target == FaderTarget::Main {
-            "Insert ST"
-        } else {
-            "Insert"
-        };
-        panels = panels.push(detail_panel(title, insert_col));
-        if let Some(fx_panel) = x32_insert_fx_panel(app, insert_sel) {
-            panels = panels.push(fx_panel);
-        }
-    }
-
-    if app.mixer_model == MixerModel::X32 && target == FaderTarget::Main {
-        let insert_on = param_bool(app, "/main/m/insert/on");
-        let insert_pos = param_bool(app, "/main/m/insert/pos");
-        let insert_sel = match app.parameter_values.get("/main/m/insert/sel") {
-            Some(OscValue::Int(v)) => *v,
-            _ => 0,
-        };
-        let insert_col = column![
-            param_toggle("On", "/main/m/insert/on".to_owned(), insert_on),
-            param_toggle("Post", "/main/m/insert/pos".to_owned(), insert_pos),
-            insert_selector("/main/m/insert/sel".to_owned(), insert_sel),
-        ]
-        .spacing(8);
-        panels = panels.push(detail_panel("Insert M", insert_col));
-        if let Some(fx_panel) = x32_insert_fx_panel(app, insert_sel) {
-            panels = panels.push(fx_panel);
-        }
     }
 
     if let FaderTarget::Channel(ch) = target {
@@ -415,7 +253,7 @@ pub(crate) fn config_detail_panel_for_base<'a>(
             format!("/headamp/{headamp_index:02}/phantom")
         };
         let phantom_on = param_bool(app, &phantom_path);
-        panels = panels.push(detail_panel(
+        panels = panels.push(shrink_detail_panel(
             "Phantom",
             column![param_toggle("+48V", phantom_path, phantom_on)].spacing(8),
         ));
@@ -442,14 +280,14 @@ pub(crate) fn config_detail_panel_for_base<'a>(
             };
             color_icon_col = color_icon_col.push(icon_selector(icon_path, icon_val));
         }
-        panels = panels.push(detail_panel("Appearance", color_icon_col));
+        panels = panels.push(shrink_detail_panel("Appearance", color_icon_col));
     }
 
     if matches!(
         target,
         FaderTarget::Channel(_) | FaderTarget::Aux(_) | FaderTarget::FxRtn(_) | FaderTarget::Bus(_)
     ) {
-        panels = panels.push(detail_panel(
+        panels = panels.push(shrink_detail_panel(
             "Groups",
             column![dca_group_chips(app, &base), mute_group_chips(app, &base),].spacing(8),
         ));
@@ -464,7 +302,7 @@ pub(crate) fn config_detail_panel_for_base<'a>(
             _ => 0,
         };
         let amix_weight = param_float(app, &format!("{base}/amix/weight"));
-        panels = panels.push(detail_panel(
+        panels = panels.push(shrink_detail_panel(
             "Automix",
             column![
                 param_toggle("On", format!("{base}/amix/on"), amix_on),
@@ -530,7 +368,53 @@ pub(crate) fn config_detail_panel_for_base<'a>(
             ),
     ]
     .spacing(6);
-    panels = panels.push(detail_panel("Utility", copy_paste_col));
+    panels = panels.push(shrink_detail_panel("Utility", copy_paste_col));
+
+    if matches!(
+        target,
+        FaderTarget::Channel(_) | FaderTarget::Bus(_) | FaderTarget::Mtx(_) | FaderTarget::Main
+    ) {
+        let insert_on = param_bool(app, &format!("{base}/insert/on"));
+        let insert_pos = param_bool(app, &format!("{base}/insert/pos"));
+        let insert_sel = match app.parameter_values.get(&format!("{base}/insert/sel")) {
+            Some(OscValue::Int(v)) => *v,
+            _ => 0,
+        };
+        let insert_col = column![
+            param_toggle("On", format!("{base}/insert/on"), insert_on),
+            param_toggle("Post", format!("{base}/insert/pos"), insert_pos),
+            insert_selector(format!("{base}/insert/sel"), insert_sel),
+        ]
+        .spacing(8);
+        let title = if target == FaderTarget::Main {
+            "Insert ST"
+        } else {
+            "Insert"
+        };
+        panels = panels.push(shrink_detail_panel(title, insert_col));
+        if let Some(fx_panel) = x32_insert_fx_panel(app, insert_sel) {
+            panels = panels.push(fx_panel);
+        }
+    }
+
+    if app.mixer_model == MixerModel::X32 && target == FaderTarget::Main {
+        let insert_on = param_bool(app, "/main/m/insert/on");
+        let insert_pos = param_bool(app, "/main/m/insert/pos");
+        let insert_sel = match app.parameter_values.get("/main/m/insert/sel") {
+            Some(OscValue::Int(v)) => *v,
+            _ => 0,
+        };
+        let insert_col = column![
+            param_toggle("On", "/main/m/insert/on".to_owned(), insert_on),
+            param_toggle("Post", "/main/m/insert/pos".to_owned(), insert_pos),
+            insert_selector("/main/m/insert/sel".to_owned(), insert_sel),
+        ]
+        .spacing(8);
+        panels = panels.push(shrink_detail_panel("Insert M", insert_col));
+        if let Some(fx_panel) = x32_insert_fx_panel(app, insert_sel) {
+            panels = panels.push(fx_panel);
+        }
+    }
 
     top_panel_shell(panels)
 }

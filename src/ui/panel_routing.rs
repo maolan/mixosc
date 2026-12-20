@@ -791,6 +791,13 @@ fn routing_box<'a>(
     title: &'static str,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
+    shrink_detail_panel(title, content)
+}
+
+pub(crate) fn shrink_detail_panel<'a>(
+    title: &'static str,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
     sized_detail_panel(title, content, Length::Shrink)
 }
 
@@ -832,29 +839,4 @@ pub(crate) fn top_panel_shell<'a>(
         .height(Length::Shrink)
         .width(Length::Fill)
         .into()
-}
-
-pub(crate) fn channel_send_row<'a>(
-    strip_index: usize,
-    bus_index: usize,
-    bus: u8,
-    send_value: f32,
-) -> Element<'a, Message> {
-    row![
-        text(format!("{bus:02}"))
-            .size(13)
-            .width(Length::Fixed(22.0))
-            .color(Color::from_rgb8(0x29, 0xE6, 0xF2)),
-        horizontal_slider(0.0..=1.0, send_value, move |next| {
-            Message::SendChanged(strip_index, bus_index, next)
-        })
-        .fill_from_start()
-        .step(0.01)
-        .double_click_reset(0.0)
-        .width(Length::Fixed(110.0))
-        .height(Length::Fixed(10.0)),
-    ]
-    .spacing(8)
-    .align_y(maolan_widgets::iced::Alignment::Center)
-    .into()
 }
