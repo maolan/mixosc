@@ -9,6 +9,7 @@ mod osc;
 #[cfg(feature = "gui")]
 mod panel_paths;
 pub mod parameters;
+pub mod protocol;
 #[cfg(feature = "gui")]
 mod state;
 #[cfg(feature = "gui")]
