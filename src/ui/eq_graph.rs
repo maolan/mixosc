@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 const MIN_GAIN_DB: f32 = -15.0;
 const MAX_GAIN_DB: f32 = 15.0;
+const BAND_MENU_WIDTH: f32 = 80.0;
+const BAND_MENU_ITEM_HEIGHT: f32 = 22.0;
 const BAND_COLORS: [Color; 6] = [
     Color::from_rgb8(0x29, 0xE6, 0xF2),
     Color::from_rgb8(0x7D, 0xD3, 0xA7),
@@ -41,6 +43,7 @@ pub(crate) struct EqGraph {
 pub(crate) struct EqGraphState {
     dragging: Option<usize>,
     last_click: Option<(usize, Instant, Point)>,
+    band_menu: Option<usize>,
 }
 
 impl EqGraph {
@@ -77,12 +80,47 @@ impl EqGraph {
         }
         closest
     }
+
+    fn type_names(&self) -> &'static [&'static str] {
+        if self.bands.len() == 6 && !self.base.starts_with("/bus/") {
+            &[
+                "LCut", "LShv", "PEQ", "VEQ", "HShv", "HCut", "BU6", "BU12", "BS12", "LR12",
+                "BU18", "BU24", "BS24", "LR24",
+            ]
+        } else {
+            &["LCut", "LShv", "PEQ", "VEQ", "HShv", "HCut"]
+        }
+    }
+
+    fn menu_bounds(&self, band_index: usize, bounds: Rectangle) -> Rectangle {
+        let band = self.bands[band_index];
+        let point = band_point(band, bounds);
+        let height = self.type_names().len() as f32 * BAND_MENU_ITEM_HEIGHT;
+        Rectangle {
+            x: (point.x + 10.0).clamp(0.0, (bounds.width - BAND_MENU_WIDTH).max(0.0)),
+            y: (point.y + 10.0).clamp(0.0, (bounds.height - height).max(0.0)),
+            width: BAND_MENU_WIDTH,
+            height,
+        }
+    }
+
+    fn menu_item_at(&self, point: Point, bounds: Rectangle, band_index: usize) -> Option<i32> {
+        let menu = self.menu_bounds(band_index, bounds);
+        if point.x < menu.x
+            || point.x >= menu.x + menu.width
+            || point.y < menu.y
+            || point.y >= menu.y + menu.height
+        {
+            return None;
+        }
+        Some(((point.y - menu.y) / BAND_MENU_ITEM_HEIGHT) as i32)
+    }
 }
 
 pub(crate) fn eq_graph(app: &StatusApp, base: String, band_count: u8) -> Element<'_, Message> {
     canvas::Canvas::new(EqGraph::new(app, base, band_count))
         .width(Length::Fill)
-        .height(Length::Fixed(240.0))
+        .height(Length::Fill)
         .into()
 }
 
@@ -99,6 +137,21 @@ impl Program<Message> for EqGraph {
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 let point = cursor.position_in(bounds)?;
+                if let Some(menu_band) = state.band_menu {
+                    if let Some(kind) = self.menu_item_at(point, bounds, menu_band) {
+                        let band = self.bands.get(menu_band).copied()?;
+                        state.band_menu = None;
+                        return Some(
+                            CanvasAction::publish(Message::ParameterChanged(
+                                self.band_path("type", band),
+                                OscValue::Int(kind),
+                            ))
+                            .and_capture(),
+                        );
+                    }
+                    state.band_menu = None;
+                    return Some(CanvasAction::request_redraw().and_capture());
+                }
                 let band_index = self.hit_band(point, bounds)?;
                 let now = Instant::now();
                 if is_double_click(state.last_click, band_index, now, point) {
@@ -127,6 +180,13 @@ impl Program<Message> for EqGraph {
                 } else {
                     None
                 }
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => {
+                let point = cursor.position_in(bounds)?;
+                state.dragging = None;
+                state.last_click = None;
+                state.band_menu = self.hit_band(point, bounds);
+                Some(CanvasAction::request_redraw().and_capture())
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
                 let band_index = state.dragging?;
@@ -167,7 +227,7 @@ impl Program<Message> for EqGraph {
 
     fn draw(
         &self,
-        _state: &Self::State,
+        state: &Self::State,
         renderer: &Renderer,
         _theme: &Theme,
         bounds: Rectangle,
@@ -180,6 +240,9 @@ impl Program<Message> for EqGraph {
         );
         draw_grid(&mut frame, bounds);
         draw_bands(&mut frame, &self.bands, bounds);
+        if let Some(band_index) = state.band_menu {
+            draw_band_type_menu(&mut frame, self, band_index, bounds);
+        }
         vec![frame.into_geometry()]
     }
 }
@@ -263,6 +326,40 @@ fn draw_bands(frame: &mut Frame, bands: &[EqBand], bounds: Rectangle) {
             position: Point::new(point.x - 3.0, point.y - 5.0),
             color: Color::from_rgb8(0x14, 0x16, 0x1C),
             size: 9.0.into(),
+            ..Default::default()
+        });
+    }
+}
+
+fn draw_band_type_menu(frame: &mut Frame, graph: &EqGraph, band_index: usize, bounds: Rectangle) {
+    let menu = graph.menu_bounds(band_index, bounds);
+    let band = graph.bands[band_index];
+    frame.fill(
+        &Path::rectangle(Point::new(menu.x, menu.y), menu.size()),
+        Color::from_rgb8(0x20, 0x22, 0x2A),
+    );
+    frame.stroke(
+        &Path::rectangle(Point::new(menu.x, menu.y), menu.size()),
+        Stroke::default()
+            .with_color(Color::from_rgb8(0x4B, 0x4B, 0x4B))
+            .with_width(1.0),
+    );
+    for (kind, name) in graph.type_names().iter().enumerate() {
+        let y = menu.y + kind as f32 * BAND_MENU_ITEM_HEIGHT;
+        if band.kind == kind as i32 {
+            frame.fill(
+                &Path::rectangle(
+                    Point::new(menu.x, y),
+                    maolan_widgets::iced::Size::new(BAND_MENU_WIDTH, BAND_MENU_ITEM_HEIGHT),
+                ),
+                Color::from_rgb8(0x2A, 0x4A, 0x52),
+            );
+        }
+        frame.fill_text(Text {
+            content: (*name).to_owned(),
+            position: Point::new(menu.x + 7.0, y + 5.0),
+            color: Color::from_rgb8(0xC7, 0xC9, 0xD3),
+            size: 11.0.into(),
             ..Default::default()
         });
     }
@@ -477,6 +574,37 @@ mod tests {
             now + Duration::from_millis(500),
             point,
         ));
+    }
+
+    #[test]
+    fn band_menu_contains_every_extended_type() {
+        let graph = EqGraph {
+            base: "/main/st".to_owned(),
+            bands: (1..=6)
+                .map(|index| EqBand {
+                    index,
+                    frequency: 0.5,
+                    gain: 0.5,
+                    q: 0.5,
+                    kind: 2,
+                })
+                .collect(),
+        };
+        let bounds = Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: 800.0,
+            height: 400.0,
+        };
+        let menu = graph.menu_bounds(0, bounds);
+
+        for kind in 0..14 {
+            let point = Point::new(
+                menu.x + 1.0,
+                menu.y + kind as f32 * BAND_MENU_ITEM_HEIGHT + 1.0,
+            );
+            assert_eq!(graph.menu_item_at(point, bounds, 0), Some(kind));
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@ use crate::model::MixerModel;
 use crate::parameters::OscValue;
 use crate::state::StatusApp;
 use crate::ui::format::*;
-use crate::ui::panel_fx::output_routing_message;
+use crate::ui::panel_fx::{main_panels, output_routing_message};
 use crate::ui::widgets::*;
 use maolan_widgets::horizontal_slider::horizontal_slider;
 use maolan_widgets::iced::widget::{
@@ -11,7 +11,7 @@ use maolan_widgets::iced::widget::{
 };
 use maolan_widgets::iced::{Background, Border, Color, Element, Length, Theme};
 
-fn input_source_selector(path: String, current: i32) -> Element<'static, Message> {
+fn input_source_selector(path: String, current: i32, width: Length) -> Element<'static, Message> {
     let names: Vec<String> = (0..=64).map(auxin_source_name).collect();
     let selected = names.get(current as usize).cloned();
     pick_list(names.clone(), selected, move |selected| {
@@ -19,12 +19,12 @@ fn input_source_selector(path: String, current: i32) -> Element<'static, Message
         Message::ParameterChanged(path.clone(), OscValue::Int(value))
     })
     .text_size(9)
-    .width(Length::Fixed(56.0))
+    .width(width)
     .into()
 }
 
 pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
-    let mut panels = row!().spacing(8);
+    let mut panels = row![main_panels(app)].spacing(8);
 
     let chlink_col: Element<'_, Message> = (1..=16)
         .fold(column!().spacing(3), |col, n| {
@@ -79,9 +79,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         .into();
     panels = panels.push(routing_box(
         "Ch Link",
-        scrollable(chlink_col)
-            .spacing(4)
-            .height(Length::Fixed(200.0)),
+        scrollable(chlink_col).spacing(4).height(Length::Fill),
     ));
 
     let mut link_col = column!().spacing(3);
@@ -314,7 +312,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                         .size(10)
                         .width(Length::Fixed(40.0))
                         .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                    input_source_selector(path, val),
+                    input_source_selector(path, val, Length::Fixed(56.0)),
                 ]
                 .spacing(4)
                 .align_y(maolan_widgets::iced::Alignment::Center),
@@ -323,7 +321,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         .into();
     panels = panels.push(routing_box(
         "Ch Source",
-        scrollable(src_col).spacing(4).height(Length::Fixed(200.0)),
+        scrollable(src_col).spacing(4).height(Length::Fill),
     ));
 
     if app.mixer_model == MixerModel::X32 {
@@ -340,7 +338,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                             .size(10)
                             .width(Length::Fixed(40.0))
                             .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                        input_source_selector(path, val),
+                        input_source_selector(path, val, Length::Shrink),
                     ]
                     .spacing(4)
                     .align_y(maolan_widgets::iced::Alignment::Center),
@@ -349,9 +347,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             .into();
         panels = panels.push(routing_box(
             "Aux In Src",
-            scrollable(aux_in_src_col)
-                .spacing(4)
-                .height(Length::Fixed(200.0)),
+            scrollable(aux_in_src_col).spacing(4).height(Length::Fill),
         ));
     }
 
@@ -441,9 +437,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
     .into();
     panels = panels.push(routing_box(
         "Out Route",
-        scrollable(out_routing_col)
-            .spacing(4)
-            .height(Length::Fixed(200.0)),
+        scrollable(out_routing_col).spacing(4).height(Length::Fill),
     ));
 
     let out_delay_col: Element<'_, Message> = (1..=16)
@@ -500,9 +494,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         .into();
     panels = panels.push(routing_box(
         "Out Delay",
-        scrollable(out_delay_col)
-            .spacing(4)
-            .height(Length::Fixed(200.0)),
+        scrollable(out_delay_col).spacing(4).height(Length::Fill),
     ));
 
     let output_source_names: Vec<String> = (0..=76)
@@ -559,9 +551,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         .into();
     panels = panels.push(routing_box(
         "Out Src",
-        scrollable(out_src_col)
-            .spacing(12)
-            .height(Length::Fixed(200.0)),
+        scrollable(out_src_col).spacing(12).height(Length::Fill),
     ));
 
     let aux_src_col: Element<'_, Message> = (1..=6)
@@ -600,9 +590,7 @@ pub(crate) fn routing_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         .into();
     panels = panels.push(routing_box(
         "Aux Src",
-        scrollable(aux_src_col)
-            .spacing(12)
-            .height(Length::Fixed(200.0)),
+        scrollable(aux_src_col).spacing(12).height(Length::Fill),
     ));
 
     top_panel_shell(panels)
@@ -826,7 +814,7 @@ fn sized_detail_panel<'a>(
         ..Default::default()
     })
     .padding([10, 10])
-    .height(Length::Fixed(220.0))
+    .height(Length::Fixed(MIXER_PANEL_HEIGHT))
     .width(width)
     .into()
 }
@@ -834,9 +822,44 @@ fn sized_detail_panel<'a>(
 pub(crate) fn top_panel_shell<'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    container(content.into())
-        .padding([0, 0])
-        .height(Length::Shrink)
-        .width(Length::Fill)
-        .into()
+    top_panel_shell_with_direction(
+        content,
+        scrollable::Direction::Both {
+            vertical: scrollable::Scrollbar::new(),
+            horizontal: scrollable::Scrollbar::new(),
+        },
+    )
+}
+
+pub(crate) fn top_panel_shell_fill_width<'a>(
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    top_panel_shell_with_direction(
+        content,
+        scrollable::Direction::Vertical(scrollable::Scrollbar::new()),
+    )
+}
+
+fn top_panel_shell_with_direction<'a>(
+    content: impl Into<Element<'a, Message>>,
+    direction: scrollable::Direction,
+) -> Element<'a, Message> {
+    container(
+        scrollable(content.into())
+            .direction(direction)
+            .height(Length::Fixed(MIXER_PANEL_HEIGHT))
+            .width(Length::Fill),
+    )
+    .style(|_theme: &Theme| container::Style {
+        background: Some(Background::Color(Color::from_rgb8(0x1A, 0x1A, 0x1C))),
+        border: Border {
+            color: Color::from_rgb8(0x4B, 0x4B, 0x4B),
+            width: 1.0,
+            radius: 0.0.into(),
+        },
+        ..Default::default()
+    })
+    .height(Length::Fixed(MIXER_PANEL_HEIGHT))
+    .width(Length::Fill)
+    .into()
 }

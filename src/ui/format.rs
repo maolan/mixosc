@@ -112,10 +112,6 @@ pub(crate) fn format_hz(value: f32) -> String {
     }
 }
 
-pub(crate) fn format_db(value: f32) -> String {
-    format!("{value:+.2}\u{a0}dB")
-}
-
 pub(crate) fn format_db1(value: f32) -> String {
     format!("{value:+.1}\u{a0}dB")
 }
@@ -128,10 +124,6 @@ pub(crate) fn format_ms(value: f32) -> String {
     } else {
         format!("{value:.0} ms")
     }
-}
-
-pub(crate) fn format_q(value: f32) -> String {
-    format!("{value:.2}")
 }
 
 pub(crate) fn format_pct(value: f32) -> String {

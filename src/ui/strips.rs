@@ -13,6 +13,82 @@ use maolan_widgets::iced::{Background, Border, Color, Element, Length, Theme};
 use maolan_widgets::meters::meters;
 use maolan_widgets::slider::slider as vertical_slider;
 
+fn mixer_strip_controls(
+    app: &StatusApp,
+    index: usize,
+    target: FaderTarget,
+) -> Element<'_, Message> {
+    let gain_value = app.gain_drag_values[index]
+        .or(app.gains[index])
+        .unwrap_or(0.0);
+    let gain_source = app.gain_sources[index];
+    let gain_label = format_gain_label(gain_value, gain_source);
+    let pan_value = app.pans[index].unwrap_or(0.5);
+    let pan_label = format_pan_label(pan_value);
+    let sends: Element<'_, Message> = match target {
+        FaderTarget::Channel(_) | FaderTarget::Aux(_) | FaderTarget::FxRtn(_) => app
+            .send_buses()
+            .iter()
+            .enumerate()
+            .fold(
+                column!()
+                    .spacing(2)
+                    .align_x(maolan_widgets::iced::Alignment::Center),
+                |column, (bus_index, _bus)| {
+                    let send_value = app.sends[index][bus_index].unwrap_or(0.0);
+                    column.push(
+                        horizontal_slider(0.0..=1.0, send_value, move |next| {
+                            Message::SendChanged(index, bus_index, next)
+                        })
+                        .fill_from_start()
+                        .step(0.01)
+                        .double_click_reset(0.0)
+                        .width(Length::Fixed(72.0))
+                        .height(Length::Fixed(10.0)),
+                    )
+                },
+            )
+            .into(),
+        FaderTarget::Bus(_) | FaderTarget::Main => app
+            .matrix_sends()
+            .iter()
+            .enumerate()
+            .fold(
+                column!()
+                    .spacing(2)
+                    .align_x(maolan_widgets::iced::Alignment::Center),
+                |column, (bus_index, _bus)| {
+                    let send_value = app.sends[index][bus_index].unwrap_or(0.0);
+                    column.push(
+                        horizontal_slider(0.0..=1.0, send_value, move |next| {
+                            Message::SendChanged(index, bus_index, next)
+                        })
+                        .fill_from_start()
+                        .step(0.01)
+                        .double_click_reset(0.0)
+                        .width(Length::Fixed(72.0))
+                        .height(Length::Fixed(10.0)),
+                    )
+                },
+            )
+            .into(),
+        FaderTarget::Mtx(_) | FaderTarget::Dca(_) => Space::new().height(Length::Fixed(0.0)).into(),
+    };
+
+    container(strip_mixer_top(
+        index,
+        target,
+        gain_value,
+        gain_source,
+        gain_label,
+        pan_value,
+        pan_label,
+        sends,
+    ))
+    .height(Length::Fixed(MIXER_PANEL_HEIGHT))
+    .into()
+}
+
 pub(crate) fn mixer_strips(app: &StatusApp) -> Element<'_, Message> {
     let strips = app.visible_strips().iter().enumerate().fold(
         row!()
@@ -20,17 +96,10 @@ pub(crate) fn mixer_strips(app: &StatusApp) -> Element<'_, Message> {
             .align_y(maolan_widgets::iced::Alignment::End),
         |strips, (index, target)| {
             let value = app.faders[index];
-            let gain_value = app.gain_drag_values[index]
-                .or(app.gains[index])
-                .unwrap_or(0.0);
-            let gain_source = app.gain_sources[index];
             let fader_value = value.unwrap_or(0.0);
-            let pan_value = app.pans[index].unwrap_or(0.5);
-            let gain_label = format_gain_label(gain_value, gain_source);
             let value_label = value
                 .map(format_fader_label)
                 .unwrap_or_else(|| "--".to_owned());
-            let pan_label = format_pan_label(pan_value);
             let target = *target;
             let is_muted = app.muted[index].unwrap_or(false);
             let is_soloed = app.soloed[index].unwrap_or(false);
@@ -45,82 +114,6 @@ pub(crate) fn mixer_strips(app: &StatusApp) -> Element<'_, Message> {
             )
             .height(Length::Fill)
             .align_y(maolan_widgets::iced::alignment::Vertical::Bottom);
-            let sends: Element<'_, Message> = match target {
-                FaderTarget::Channel(_) | FaderTarget::Aux(_) | FaderTarget::FxRtn(_) => app
-                    .send_buses()
-                    .iter()
-                    .enumerate()
-                    .fold(
-                        column!()
-                            .spacing(2)
-                            .align_x(maolan_widgets::iced::Alignment::Center),
-                        |column, (bus_index, _bus)| {
-                            let send_value = app.sends[index][bus_index].unwrap_or(0.0);
-                            column.push(
-                                horizontal_slider(0.0..=1.0, send_value, move |next| {
-                                    Message::SendChanged(index, bus_index, next)
-                                })
-                                .fill_from_start()
-                                .step(0.01)
-                                .double_click_reset(0.0)
-                                .width(Length::Fixed(72.0))
-                                .height(Length::Fixed(10.0)),
-                            )
-                        },
-                    )
-                    .into(),
-                FaderTarget::Bus(_) | FaderTarget::Main => app
-                    .matrix_sends()
-                    .iter()
-                    .enumerate()
-                    .fold(
-                        column!()
-                            .spacing(2)
-                            .align_x(maolan_widgets::iced::Alignment::Center),
-                        |column, (bus_index, _bus)| {
-                            let send_value = app.sends[index][bus_index].unwrap_or(0.0);
-                            column.push(
-                                horizontal_slider(0.0..=1.0, send_value, move |next| {
-                                    Message::SendChanged(index, bus_index, next)
-                                })
-                                .fill_from_start()
-                                .step(0.01)
-                                .double_click_reset(0.0)
-                                .width(Length::Fixed(72.0))
-                                .height(Length::Fixed(10.0)),
-                            )
-                        },
-                    )
-                    .into(),
-                FaderTarget::Mtx(_) | FaderTarget::Dca(_) => {
-                    Space::new().height(Length::Fixed(0.0)).into()
-                }
-            };
-            let hide_strip_top_controls = app.active_view != AppView::Mixer;
-            let top_sends: Element<'_, Message> = if hide_strip_top_controls {
-                Space::new().height(Length::Fixed(0.0)).into()
-            } else {
-                sends
-            };
-            let top_gain_label = if hide_strip_top_controls {
-                String::new()
-            } else {
-                gain_label
-            };
-            let top_controls = strip_mixer_top(
-                index,
-                target,
-                gain_value,
-                gain_source,
-                top_gain_label,
-                pan_value,
-                if hide_strip_top_controls {
-                    String::new()
-                } else {
-                    pan_label
-                },
-                top_sends,
-            );
 
             let solo_button: Element<'_, Message> = if matches!(target, FaderTarget::Mtx(_)) {
                 Space::new().height(Length::Fixed(0.0)).into()
@@ -134,6 +127,13 @@ pub(crate) fn mixer_strips(app: &StatusApp) -> Element<'_, Message> {
                     .into()
             };
 
+            let top_controls: Element<'_, Message> = if app.active_view == AppView::Mixer {
+                mixer_strip_controls(app, index, target)
+            } else {
+                Space::new()
+                    .height(Length::Fixed(MIXER_PANEL_HEIGHT))
+                    .into()
+            };
             let mut strip = column![top_controls]
                 .spacing(10)
                 .align_x(maolan_widgets::iced::Alignment::Center);
@@ -275,10 +275,8 @@ pub(crate) fn mixer_strips(app: &StatusApp) -> Element<'_, Message> {
         )
         .height(Length::Fill)
         .align_y(maolan_widgets::iced::alignment::Vertical::Bottom);
-
         column![
-            Space::new().height(Length::Fixed(26.0)),
-            Space::new().height(Length::Fixed(0.0)),
+            Space::new().height(Length::Fixed(MIXER_PANEL_HEIGHT)),
             {
                 let icon_path = format!("{}/config/icon", main_base_path(app.mixer_model));
                 let icon_value = match app.parameter_values.get(&icon_path) {
@@ -361,26 +359,26 @@ pub(crate) fn mixer_strips(app: &StatusApp) -> Element<'_, Message> {
         })
         .padding([0, 7]);
 
-    container(
-        row![
-            scrollable(
-                column![
-                    strips.height(Length::Fill),
-                    Space::new().height(Length::Fixed(18.0))
-                ]
-                .height(Length::Fill),
-            )
-            .direction(scrollable::Direction::Horizontal(
-                scrollable::Scrollbar::new()
-            ))
-            .width(Length::Fill)
-            .height(Length::Fill),
-            master_strip,
+    let strips: Element<'_, Message> = scrollable(
+        column![
+            strips.height(Length::Fill),
+            Space::new().height(Length::Fixed(18.0))
         ]
-        .spacing(0)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_y(maolan_widgets::iced::Alignment::End),
+        .height(Length::Fill),
+    )
+    .direction(scrollable::Direction::Horizontal(
+        scrollable::Scrollbar::new(),
+    ))
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into();
+
+    container(
+        row![strips, master_strip]
+            .spacing(0)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_y(maolan_widgets::iced::Alignment::End),
     )
     .width(Length::Fill)
     .height(Length::Fill)

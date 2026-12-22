@@ -12,7 +12,7 @@ use maolan_widgets::iced::{Background, Border, Color, Element, Length, Theme};
 use maolan_widgets::knob::{Knob, knob};
 use maolan_widgets::multi_toggler::{LabelPosition, MultiToggler, Orientation};
 
-pub(crate) fn main_detail_panel(app: &StatusApp) -> Element<'_, Message> {
+pub(crate) fn main_panels(app: &StatusApp) -> Element<'_, Message> {
     let selected = app.selected_strip.unwrap_or(SelectedStrip::Strip(0));
     let index = match selected {
         SelectedStrip::Strip(index) => index,
@@ -57,7 +57,7 @@ pub(crate) fn main_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                     .spacing(8),
                 ));
             }
-            return top_panel_shell(row);
+            return row.into();
         }
     };
     let target = app.visible_strips()[index];
@@ -148,7 +148,7 @@ pub(crate) fn main_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         FaderTarget::Main => unreachable!(),
     }
 
-    top_panel_shell(panels)
+    panels.into()
 }
 
 pub(crate) fn output_routing_message(
@@ -280,19 +280,8 @@ fn x32_fx_detail_panel(app: &StatusApp) -> Element<'_, Message> {
     }
 
     let parameters = x32_fx_parameter_controls(app, &base, fx_name);
-    let parameter_scroll_direction = fx_parameter_scroll_direction(fx_name);
 
-    top_panel_shell(
-        column![
-            slots,
-            settings,
-            scrollable(parameters)
-                .direction(parameter_scroll_direction)
-                .width(Length::Fill)
-                .height(Length::Fixed(280.0)),
-        ]
-        .spacing(10),
-    )
+    top_panel_shell(column![slots, settings, parameters].spacing(10))
 }
 
 fn is_graphic_eq(fx_name: &str) -> bool {

@@ -17,7 +17,7 @@ pub use crate::message::Message;
 pub use crate::state::MixOscApp;
 use crate::ui::strips::*;
 use crate::workers::*;
-use maolan_widgets::iced::widget::{button, column, container, row, scrollable, text};
+use maolan_widgets::iced::widget::{button, column, container, row, scrollable, stack, text};
 use maolan_widgets::iced::{
     Background, Border, Color, Element, Fill, Length, Subscription, Task, Theme, time,
 };
@@ -1054,7 +1054,7 @@ pub fn update_mixer(app: &mut StatusApp, message: Message) -> Task<Message> {
                             spawn_load_mutes(mixer_addr, model),
                             spawn_load_solos(mixer_addr, model),
                             spawn_load_mute_groups(mixer_addr, model),
-                            spawn_load_routing_parameters(mixer_addr, model),
+                            spawn_load_routing_parameters(mixer_addr, app),
                         ]);
                     }
                 }
@@ -1141,8 +1141,8 @@ pub fn view(app: &MixOscApp) -> Element<'_, Message> {
 fn view_mixer(app: &StatusApp) -> Element<'_, Message> {
     let content: Element<'_, Message> = if matches!(app.status, ConnectionStatus::Connected(_)) {
         let mixer_view: Element<'_, Message> = if let Some(panel) = top_detail_panel(app) {
-            column![panel, mixer_strips(app)]
-                .spacing(0)
+            stack![mixer_strips(app), panel]
+                .width(Length::Fill)
                 .height(Length::Fill)
                 .into()
         } else {
@@ -1151,7 +1151,9 @@ fn view_mixer(app: &StatusApp) -> Element<'_, Message> {
 
         container(mixer_view)
             .padding([0, 16])
+            .width(Length::Fill)
             .height(Length::Fill)
+            .align_y(maolan_widgets::iced::alignment::Vertical::Bottom)
             .into()
     } else {
         mixer_selection_view(&[], false, app.last_error.as_deref())
@@ -1343,7 +1345,6 @@ fn top_detail_panel(app: &StatusApp) -> Option<Element<'_, Message>> {
         AppView::Dyn => Some(dyn_detail_panel(app)),
         AppView::Eq => Some(eq_detail_panel(app)),
         AppView::Sends => Some(sends_detail_panel(app)),
-        AppView::Main => Some(main_detail_panel(app)),
         AppView::Fx => Some(fx_detail_panel(app)),
         AppView::Scenes => Some(scenes_detail_panel(app)),
         AppView::Setup => Some(setup_detail_panel(app)),
