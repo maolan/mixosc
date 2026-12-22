@@ -92,7 +92,8 @@ pub(crate) fn scenes_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                 .into();
             top_panel_shell(
                 scrollable(column![header, snaps_grid].spacing(8))
-                    .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new())),
+                    .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new()))
+                    .spacing(8),
             )
         }
         MixerModel::X32 => {
@@ -127,7 +128,7 @@ pub(crate) fn scenes_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                         notes.clone()
                     };
 
-                    let row = row![
+                    let info = row![
                         text(format!("{scene:03}"))
                             .size(11)
                             .width(Length::Fixed(28.0))
@@ -140,6 +141,10 @@ pub(crate) fn scenes_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                             .size(9)
                             .width(Length::Fixed(80.0))
                             .color(Color::from_rgb8(0x6E, 0x74, 0x7D)),
+                    ]
+                    .spacing(4)
+                    .align_y(maolan_widgets::iced::Alignment::Center);
+                    let actions = row![
                         button(text("Recall").size(10))
                             .on_press(Message::SceneRecall(scene))
                             .padding([2, 6])
@@ -196,7 +201,7 @@ pub(crate) fn scenes_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                     ]
                     .spacing(4)
                     .align_y(maolan_widgets::iced::Alignment::Center);
-                    col = col.push(row);
+                    col = col.push(row![info, actions].spacing(4));
 
                     if app.editing_scene_safes == Some(scene) {
                         let safe_labels = [
@@ -377,7 +382,7 @@ pub(crate) fn scenes_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                     };
 
                     let editing = app.editing_snippet_filters == Some(snip);
-                    let row = row![
+                    let info = row![
                         text(format!("{snip:03}"))
                             .size(11)
                             .width(Length::Fixed(28.0))
@@ -386,6 +391,10 @@ pub(crate) fn scenes_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                             .size(11)
                             .width(Length::Fixed(110.0))
                             .color(name_color),
+                    ]
+                    .spacing(4)
+                    .align_y(maolan_widgets::iced::Alignment::Center);
+                    let actions = row![
                         button(text("Recall").size(10))
                             .on_press(Message::SnippetRecall(snip))
                             .padding([2, 5])
@@ -442,7 +451,7 @@ pub(crate) fn scenes_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                     ]
                     .spacing(4)
                     .align_y(maolan_widgets::iced::Alignment::Center);
-                    let mut col = col.push(row);
+                    let mut col = col.push(column![info, actions].spacing(2));
 
                     if editing {
                         let eventtyp_path = format!("/-show/showfile/snippet/{snip:03}/eventtyp");
@@ -643,20 +652,38 @@ pub(crate) fn scenes_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                         .size(12)
                         .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
                     show_file_row,
-                    text("Scenes")
-                        .size(12)
-                        .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                    scrollable(scenes_grid).height(Length::Fixed(100.0)),
-                    text("Cues")
-                        .size(12)
-                        .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                    scrollable(cues_grid).height(Length::Fixed(60.0)),
-                    text("Snippets")
-                        .size(12)
-                        .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                    scrollable(snippets_grid).height(Length::Fixed(60.0)),
+                    row![
+                        column![
+                            text("Scenes")
+                                .size(12)
+                                .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
+                            scrollable(scenes_grid).height(Length::Fill).spacing(8),
+                        ]
+                        .spacing(4)
+                        .width(Length::Fixed(360.0))
+                        .height(Length::Fill),
+                        column![
+                            text("Cues")
+                                .size(12)
+                                .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
+                            scrollable(cues_grid).height(Length::Fill).spacing(8),
+                        ]
+                        .spacing(4)
+                        .height(Length::Fill),
+                        column![
+                            text("Snippets")
+                                .size(12)
+                                .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
+                            scrollable(snippets_grid).height(Length::Fill).spacing(8),
+                        ]
+                        .spacing(4)
+                        .height(Length::Fill),
+                    ]
+                    .spacing(12)
+                    .height(Length::Fill),
                 ]
-                .spacing(4),
+                .spacing(4)
+                .height(Length::Fixed(MIXER_PANEL_HEIGHT)),
             )
         }
     }

@@ -12,6 +12,7 @@ use maolan_widgets::iced::{
 };
 use maolan_widgets::iced_aw::{Menu, MenuBar, menu::Item};
 
+pub(crate) const MIXER_PANEL_HEIGHT: f32 = 340.0;
 pub(crate) const STRIP_METER_HEIGHT: f32 = 260.0;
 pub(crate) const FADER_SCALE_WIDTH: f32 = 22.0;
 pub(crate) const FADER_SCALE_GAP: f32 = 3.0;

@@ -113,7 +113,7 @@ pub(crate) fn panel_parameter_paths(app: &StatusApp) -> Option<Vec<String>> {
                     }
                     Some(p)
                 }
-                AppView::Main => {
+                AppView::Routing => {
                     let mut paths = vec![
                         format!("{base}/mix/on"),
                         format!("{base}/mix/fader"),
@@ -334,7 +334,7 @@ pub(crate) fn panel_parameter_paths(app: &StatusApp) -> Option<Vec<String>> {
             }
             p
         }
-        AppView::Main => {
+        AppView::Routing => {
             let mut p = Vec::new();
             match target {
                 FaderTarget::Channel(_)
@@ -459,6 +459,23 @@ mod tests {
         assert!(paths.contains(&"/fx/01/par/64".to_owned()));
         assert!(paths.contains(&"/fx/02/type".to_owned()));
         assert!(paths.contains(&"/fx/02/par/64".to_owned()));
+    }
+
+    #[test]
+    fn routing_loads_main_output_parameters() {
+        let app = StatusApp {
+            active_view: AppView::Routing,
+            selected_strip: Some(SelectedStrip::Master),
+            ..Default::default()
+        };
+
+        let paths = panel_parameter_paths(&app).expect("Routing parameter paths");
+
+        assert!(paths.contains(&"/main/st/mix/on".to_owned()));
+        assert!(paths.contains(&"/main/st/mix/fader".to_owned()));
+        assert!(paths.contains(&"/main/st/mix/pan".to_owned()));
+        assert!(paths.contains(&"/main/m/mix/on".to_owned()));
+        assert!(paths.contains(&"/main/m/mix/fader".to_owned()));
     }
 
     #[test]

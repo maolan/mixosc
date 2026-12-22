@@ -5,9 +5,11 @@ use crate::state::StatusApp;
 use crate::ui::eq_graph::eq_graph;
 use crate::ui::format::*;
 use crate::ui::panel_fx::x32_insert_fx_panel;
-use crate::ui::panel_routing::{detail_panel, shrink_detail_panel, top_panel_shell};
+use crate::ui::panel_routing::{
+    detail_panel, shrink_detail_panel, top_panel_shell, top_panel_shell_fill_width,
+};
 use crate::ui::widgets::*;
-use maolan_widgets::iced::widget::{button, column, row, scrollable, text};
+use maolan_widgets::iced::widget::{Space, button, column, row, scrollable, text};
 use maolan_widgets::iced::{Background, Border, Color, Element, Length, Theme};
 use maolan_widgets::knob::{Knob, knob};
 use maolan_widgets::slider::slider as vertical_slider;
@@ -771,109 +773,16 @@ pub(crate) fn eq_detail_panel_for_base<'a>(
     let eq_on = param_bool(app, &format!("{base}/eq/on"));
     let eq_toggle = param_toggle("EQ", format!("{base}/eq/on"), eq_on);
 
-    let bands_row: Element<'_, Message> = {
-        let mut row = row!().spacing(6);
-        for band in 1..=bands {
-            let band_base = format!("{base}/eq/{band}");
-            let f = param_float(app, &format!("{band_base}/f"));
-            let g = param_float(app, &format!("{band_base}/g"));
-            let q = param_float(app, &format!("{band_base}/q"));
-            let band_type = param_int(app, &format!("{band_base}/type"));
-            let type_names: &[&str] = if bands == 6 && !base.starts_with("/bus/") {
-                &[
-                    "LCut", "LShv", "PEQ", "VEQ", "HShv", "HCut", "BU6", "BU12", "BS12", "LR12",
-                    "BU18", "BU24", "BS24", "LR24",
-                ]
-            } else {
-                &["LCut", "LShv", "PEQ", "VEQ", "HShv", "HCut"]
-            };
-
-            let col = column![
-                text(format!("Band {band}"))
-                    .size(11)
-                    .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
-                enum_selector(
-                    format!("{band_base}/type"),
-                    band_type,
-                    type_names.iter().map(|name| (*name).to_owned()).collect(),
-                ),
-                row![
-                    knob(
-                        Knob {
-                            label: "Freq".to_owned(),
-                            value: f,
-                            range: 0.0..=1.0,
-                            default: 0.5,
-                            step: 0.005,
-                            value_text: format_hz(logf_value(f, 20.0, 20000.0)),
-                            assigned: false,
-                        },
-                        {
-                            let path = format!("{band_base}/f");
-                            move |next| {
-                                Message::ParameterChanged(path.clone(), OscValue::Float(next))
-                            }
-                        },
-                        Message::ParameterSetFinished(Ok(())),
-                    ),
-                    knob(
-                        Knob {
-                            label: "Gain".to_owned(),
-                            value: g,
-                            range: 0.0..=1.0,
-                            default: 0.5,
-                            step: 0.01,
-                            value_text: format_db(linf_value(g, -15.0, 15.0)),
-                            assigned: false,
-                        },
-                        {
-                            let path = format!("{band_base}/g");
-                            move |next| {
-                                Message::ParameterChanged(path.clone(), OscValue::Float(next))
-                            }
-                        },
-                        Message::ParameterSetFinished(Ok(())),
-                    ),
-                    knob(
-                        Knob {
-                            label: "Q".to_owned(),
-                            value: q,
-                            range: 0.0..=1.0,
-                            default: 0.5,
-                            step: 1.0 / 71.0,
-                            value_text: format_q(logf_value(q, 10.0, 0.3)),
-                            assigned: false,
-                        },
-                        {
-                            let path = format!("{band_base}/q");
-                            move |next| {
-                                Message::ParameterChanged(path.clone(), OscValue::Float(next))
-                            }
-                        },
-                        Message::ParameterSetFinished(Ok(())),
-                    ),
-                ]
-                .spacing(3),
-            ]
-            .spacing(3)
-            .width(Length::FillPortion(1));
-            row = row.push(col);
-        }
-        row.into()
-    };
-
-    top_panel_shell(
+    top_panel_shell_fill_width(
         column![
             row![eq_toggle, text("Equalizer").size(14)]
                 .spacing(12)
                 .align_y(maolan_widgets::iced::Alignment::Center),
             eq_graph(app, base.clone(), bands),
-            text("Drag: frequency/gain · wheel: Q · double-click: reset band")
-                .size(11)
-                .color(Color::from_rgb8(0x8E, 0x94, 0x9D)),
-            bands_row,
         ]
-        .spacing(12),
+        .spacing(12)
+        .width(Length::Fill)
+        .height(Length::Fixed(MIXER_PANEL_HEIGHT)),
     )
 }
 
@@ -926,7 +835,7 @@ pub(crate) fn sends_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                 column!()
                     .spacing(6)
                     .width(Length::Fixed(sends_width))
-                    .height(Length::Fixed(200.0)),
+                    .height(Length::Fill),
                 |col, chunk| {
                     let row =
                         chunk
@@ -974,6 +883,7 @@ pub(crate) fn sends_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                                         .size(11)
                                         .color(Color::from_rgb8(0xC7, 0xC9, 0xD3)),
                                     param_toggle("On", format!("{send_base}/on"), on),
+                                    Space::new().height(Length::Fixed(8.0)),
                                     vertical_slider(0.0..=1.0, level, {
                                         let path = format!("{send_base}/level");
                                         move |next| {

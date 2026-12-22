@@ -52,7 +52,7 @@ pub(crate) fn setup_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             (1 << 17, "MC"),
         ];
         let rows = dest_labels
-            .chunks(6)
+            .chunks(4)
             .fold(column!().spacing(2), |col, chunk| {
                 let row = chunk.iter().fold(row!().spacing(2), |r, (mask, label)| {
                     let active = (value as u32 & mask) != 0;
@@ -67,6 +67,7 @@ pub(crate) fn setup_detail_panel(app: &StatusApp) -> Element<'_, Message> {
                                 path.clone(),
                                 OscValue::Int(new_val),
                             ))
+                            .width(Length::Fixed(28.0))
                             .padding([1, 3])
                             .style(
                                 move |_theme: &Theme, _status: button::Status| button::Style {
@@ -116,8 +117,11 @@ pub(crate) fn setup_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             talk_a_level,
             format_fader_label
         ),
-        param_toggle("Latch", "/config/talk/A/latch".to_owned(), talk_a_latch),
-        param_toggle("Dim", "/config/talk/A/dim".to_owned(), talk_a_dim),
+        row![
+            param_toggle("Latch", "/config/talk/A/latch".to_owned(), talk_a_latch),
+            param_toggle("Dim", "/config/talk/A/dim".to_owned(), talk_a_dim),
+        ]
+        .spacing(8),
         make_talk_dests("/config/talk/A/destmap".to_owned(), talk_a_destmap),
         text("Talkback B")
             .size(12)
@@ -128,12 +132,18 @@ pub(crate) fn setup_detail_panel(app: &StatusApp) -> Element<'_, Message> {
             talk_b_level,
             format_fader_label
         ),
-        param_toggle("Latch", "/config/talk/B/latch".to_owned(), talk_b_latch),
-        param_toggle("Dim", "/config/talk/B/dim".to_owned(), talk_b_dim),
+        row![
+            param_toggle("Latch", "/config/talk/B/latch".to_owned(), talk_b_latch),
+            param_toggle("Dim", "/config/talk/B/dim".to_owned(), talk_b_dim),
+        ]
+        .spacing(8),
         make_talk_dests("/config/talk/B/destmap".to_owned(), talk_b_destmap),
     ]
     .spacing(5);
-    panels = panels.push(detail_panel("Talkback", talk_col));
+    panels = panels.push(detail_panel(
+        "Talkback",
+        scrollable(talk_col).height(Length::Fill).spacing(16),
+    ));
 
     let osc_type = match app.parameter_values.get("/config/osc/type") {
         Some(OscValue::Int(v)) => *v,
@@ -297,7 +307,7 @@ pub(crate) fn setup_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         param_toggle("Dim PFL", "/config/solo/dimpfl".to_owned(), solo_dimpfl),
     ]
     .spacing(4);
-    panels = panels.push(detail_panel("Solo / Mon", solo_col));
+    panels = panels.push(detail_panel("Solo / Mon", solo_col.height(Length::Fill)));
 
     let sends_on_fader = param_bool(app, "/-stat/sends on fader");
     let sof_col = column![param_toggle(
@@ -622,7 +632,7 @@ pub(crate) fn setup_detail_panel(app: &StatusApp) -> Element<'_, Message> {
     .spacing(4);
     panels = panels.push(detail_panel(
         "Prefs",
-        scrollable(prefs_col).height(Length::Fixed(220.0)),
+        scrollable(prefs_col).height(Length::Fill).spacing(8),
     ));
 
     let user_assign_col = ["A", "B", "C"]
@@ -684,7 +694,7 @@ pub(crate) fn setup_detail_panel(app: &StatusApp) -> Element<'_, Message> {
         });
     panels = panels.push(detail_panel(
         "User Assign",
-        scrollable(user_assign_col).height(Length::Fixed(180.0)),
+        user_assign_col.height(Length::Fill),
     ));
 
     top_panel_shell(panels)

@@ -16,7 +16,6 @@ pub enum AppView {
     Dyn,
     Eq,
     Sends,
-    Main,
     Fx,
     Scenes,
     Setup,

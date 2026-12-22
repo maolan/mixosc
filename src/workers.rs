@@ -508,7 +508,7 @@ fn routing_parameter_paths(model: MixerModel) -> Vec<String> {
 
 async fn load_routing_parameters(
     mixer_addr: SocketAddr,
-    model: MixerModel,
+    paths: Vec<String>,
 ) -> Result<Vec<(String, OscValue)>, String> {
     let socket = UdpSocket::bind("0.0.0.0:0")
         .await
@@ -516,7 +516,7 @@ async fn load_routing_parameters(
     let mut results = Vec::new();
     let mut buffer = [0_u8; 2048];
 
-    for path in routing_parameter_paths(model) {
+    for path in paths {
         let request = crate::parameters::build_get(&crate::codec::x32::fx_query_path(&path));
         for _ in 1..=3 {
             socket
@@ -547,10 +547,14 @@ async fn load_routing_parameters(
 
 pub(crate) fn spawn_load_routing_parameters(
     mixer_addr: SocketAddr,
-    model: MixerModel,
+    app: &StatusApp,
 ) -> Task<Message> {
+    let mut paths = routing_parameter_paths(app.mixer_model);
+    if let Some(main_paths) = panel_parameter_paths(app) {
+        paths.extend(main_paths);
+    }
     Task::perform(
-        async move { load_routing_parameters(mixer_addr, model).await },
+        async move { load_routing_parameters(mixer_addr, paths).await },
         Message::ParametersLoaded,
     )
 }
@@ -708,7 +712,7 @@ pub(crate) fn spawn_load_panel_parameters(
             ));
         }
         AppView::Routing => {
-            return Some(spawn_load_routing_parameters(mixer_addr, app.mixer_model));
+            return Some(spawn_load_routing_parameters(mixer_addr, app));
         }
         AppView::Rta => {
             let paths = vec![
