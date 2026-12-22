@@ -219,20 +219,29 @@ jobs:
             install -m 644 assets/images/mixosc.png "$package_root/usr/local/share/icons/hicolor/512x512/apps/mixosc.png"
             install -m 644 README.md LICENSE "$package_root/usr/local/share/doc/mixosc/"
             cat > .release-package/manifest <<EOF
-            name: mixosc
+            name: "mixosc"
             version: "${version}"
-            origin: audio/mixosc
-            comment: OSC mixer control surface for X32 and X-Air
-            desc: MixOSC is a Rust GUI application that discovers and controls Behringer X32 and X-Air digital mixers over OSC.
-            maintainer: Maolan Team <maolan@github.io>
-            www: https://maolan.rs
-            prefix: /usr/local
-            deps:
-              libxkbcommon:
-                origin: x11/libxkbcommon
+            origin: "audio/mixosc"
+            comment: "OSC mixer control surface for X32 and X-Air"
+            desc: "MixOSC is a Rust GUI application that discovers and controls Behringer X32 and X-Air digital mixers over OSC."
+            maintainer: "Maolan Team <maolan@github.io>"
+            www: "https://maolan.rs"
+            prefix: "/usr/local"
+            deps: {
+              libxkbcommon: {
+                origin: "x11/libxkbcommon"
                 version: "$(pkg query '%v' libxkbcommon)"
+              }
+            }
             EOF
-            pkg create -o dist -M .release-package/manifest -r "$package_root"
+            cat > .release-package/plist <<'EOF'
+            bin/mixosc
+            share/applications/mixosc.desktop
+            share/icons/hicolor/512x512/apps/mixosc.png
+            share/doc/mixosc/README.md
+            share/doc/mixosc/LICENSE
+            EOF
+            pkg create -o dist -M .release-package/manifest -p .release-package/plist -r "$package_root"
 
       - name: Upload FreeBSD artifact
         uses: actions/upload-artifact@v7
@@ -296,7 +305,9 @@ jobs:
             share/doc/mixosc/README.md
             share/doc/mixosc/LICENSE
             EOF
-            xkbcommon_package=$(pkg_info -q libxkbcommon | head -n 1)
+            xkbcommon_package=$(pkg_info -e 'libxkbcommon-*' | head -n 1)
+            xkbcommon_package=${xkbcommon_package#inst:}
+            xkbcommon_library=$(pkg_info -L libxkbcommon | sed -n 's|.*/libxkbcommon\.so\.||p' | head -n 1)
             pkg_create \
               -A amd64 \
               -B "$package_root" \
@@ -308,7 +319,7 @@ jobs:
               -d .release-package/DESCR \
               -f .release-package/PLIST \
               -P "x11/libxkbcommon:libxkbcommon-*:${xkbcommon_package}" \
-              -W xkbcommon.0.0 \
+              -W "xkbcommon.${xkbcommon_library}" \
               -p /usr/local \
               "dist/mixosc-${version}.tgz"
 
